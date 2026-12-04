@@ -121,6 +121,11 @@ class MotionEngine {
   // a drivetrain that holds the arc's wheel ratio never needs it.
   void setArcYawClosure(bool on) { arcYawClosure_ = on; }
 
+  // The pose that moveX()'s pure pivots close on (the estimator). Only a
+  // source with an independent heading reference (a gyro) is used, so an
+  // encoders-only robot pivots exactly as before.
+  void setHeadingSource(const PoseSource* pose) { headingSource_ = pose; }
+
   // [counts/mm] 1 count == 0.1 shaft degree.
   float countsPerMm() const { return 10.0f / travelCalib_; }
 
@@ -715,6 +720,15 @@ class MotionEngine {
   float trackWidth_ = 114.2f;     // [mm] tape-measured
   float rotationalSlip_ = 0.952f; // [1] physical/odometric rotation ratio
   bool arcYawClosure_ = false;
+  const PoseSource* headingSource_ = nullptr;  // not owned
+  // The heading the last gyro-closed MOVE_X meant to end on (a pivot's
+  // target, a straight's line), in headingSource_'s frame. The next MOVE_X
+  // pivot turns FROM it and the next straight drives ALONG it, so a leg's
+  // end-of-leg heading error is not carried into the figure. Dropped by
+  // any other motion command, and ignored when the robot is more than
+  // kIntendedTrust off it (moved by hand).
+  bool intendedValid_ = false;
+  float intended_ = 0.0f;  // [rad]
 
   struct ClosureState {
     const PoseSource* pose = nullptr;  // not owned; null = no closure

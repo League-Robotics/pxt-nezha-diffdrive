@@ -195,6 +195,18 @@ bool CutebotDevice::readLineGrey(int channel, uint8_t* greyOut) {
   return true;
 }
 
+bool CutebotDevice::readVersion(uint8_t versionOut[3]) {
+  const uint8_t params[1] = {kSelVersion};
+  if (!writeV2Frame(kCmdEncoder, params, 1)) return false;
+  return bus_.read(kAddress << 1, versionOut, 3) == 0;
+}
+
+bool CutebotDevice::readGyroTenths(int32_t* tenthsOut) {
+  const uint8_t params[1] = {kSelGyro};
+  if (!writeV2Frame(kCmdEncoder, params, 1)) return false;
+  return readSelectedDegrees(tenthsOut);  // same Int32LE shape
+}
+
 bool CutebotDevice::hardwareClearEncoder(int side) {
   const uint8_t params[1] = {static_cast<uint8_t>(side)};
   return writeV2Frame(kCmdClear, params, 1);
@@ -382,6 +394,41 @@ int cutebotBoardDiagValue(const CutebotMotorPort& left,
     case 38: return static_cast<int>(right.wiredSign());
     default: return 0;
   }
+}
+
+// ---- CutebotGyro -------------------------------------------------------
+
+bool CutebotGyro::begin() {
+  if (begun_) return present_;
+  begun_ = true;
+  uint8_t v[3] = {0, 0, 0};
+  if (!device_.readVersion(v)) return false;
+  const bool hasGyro = v[0] > 2 || (v[0] == 2 && v[1] >= 1);
+  present_ = hasGyro && readGyro() == GyroReadStatus::kOk;
+  return present_;
+}
+
+GyroReadStatus CutebotGyro::readGyro() {
+  int32_t tenths = 0;
+  if (!device_.readGyroTenths(&tenths)) return GyroReadStatus::kFailed;
+  const uint32_t now = now_ != nullptr ? now_() : 0u;  // [ms]
+  const float kTenthScale = 3.14159265f / 1800.0f;  // [rad per 0.1 deg]
+  if (havePrevious_) {
+    const float dt = static_cast<float>(now - readAt_) * 0.001f;  // [s]
+    rate_ = dt > 0.0f ? static_cast<float>(tenths - tenths_) * kTenthScale / dt
+                      : 0.0f;
+  }
+  havePrevious_ = true;
+  tenths_ = tenths;
+  readAt_ = now;
+  // Wrap into (-pi, pi] the way OtosPort does; the estimator differences
+  // readings with a wrap-aware helper.
+  const int32_t wrapped = ((tenths % 3600) + 3600) % 3600;  // [0, 3600)
+  heading_ = static_cast<float>(wrapped > 1800 ? wrapped - 3600 : wrapped) *
+             kTenthScale;
+  // An unchanged value at rest is still a fresh sample: the board updates
+  // the slot continuously.
+  return GyroReadStatus::kOk;
 }
 
 }  // namespace diffDrive

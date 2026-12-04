@@ -100,7 +100,8 @@
         "test/identity.ts",
         "test/canbot.ts",
         "test/radiostore_a.ts",
-        "test/radiostore_b.ts"
+        "test/radiostore_b.ts",
+        "test/i2cprobe.ts"
     ],
     "supportedTargets": [
         "microbit"

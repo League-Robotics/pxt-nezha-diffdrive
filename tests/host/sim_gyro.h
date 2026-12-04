@@ -71,6 +71,8 @@ class SimGyro : public diffDrive::GyroSource {
   bool present() const override { return present_; }
   bool providesHeading() const override { return true; }
   bool providesRate() const override { return true; }
+  bool biasFromMotion() const override { return biasFromMotion_; }
+  void setBiasFromMotion(bool on) { biasFromMotion_ = on; }
   float gyroHeading() const override { return latchedHeading_; }  // [rad]
   float gyroRate() const override { return latchedRate_; }        // [rad/s]
 
@@ -135,4 +137,5 @@ class SimGyro : public diffDrive::GyroSource {
   float chipRate_ = 0.0f;
   float latchedHeading_ = 0.0f;
   float latchedRate_ = 0.0f;
+  bool biasFromMotion_ = true;
 };

@@ -25,6 +25,14 @@ class GyroSource {
   virtual bool providesHeading() const = 0;
   virtual bool providesRate() const = 0;
 
+  // Whether the estimator may fit this part's bias from the gyro-encoder
+  // disagreement while moving. Right for a drifting IMU on a chassis whose
+  // encoders are trusted (the OTOS fleet); wrong where the ENCODERS are the
+  // worse instrument -- a chassis that curves on a straight shows the same
+  // steadily growing disagreement, and fitting it as bias deletes real
+  // rotation. Rest-time bias learning is unaffected.
+  virtual bool biasFromMotion() const { return true; }
+
   // Latched by the last readGyro() that returned kOk.
   // Integrated by the part; the wrap convention is implementation-defined
   // (OtosPort wraps to (-pi, pi]), so consume via cos()/sin() or difference

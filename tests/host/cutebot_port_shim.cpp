@@ -50,6 +50,9 @@ struct Handle {
 
 }  // namespace
 
+static uint32_t g_gyroClock = 0;  // [ms]
+static uint32_t gyroClock() { return g_gyroClock; }
+
 extern "C" {
 
 void* cpCreate(float tau, float breakaway, float dutyVelMax) {
@@ -143,6 +146,26 @@ unsigned cpProbeCount(void* h) {
   return static_cast<Handle*>(h)->bus.probeCount();
 }
 void cpArmNack(void* h) { static_cast<Handle*>(h)->bus.armNack(); }
+
+// CutebotGyro over the same simulated board.
+void cpSetVersion(void* h, int major, int minor, int patch) {
+  static_cast<Handle*>(h)->bus.setVersion(major, minor, patch);
+}
+void cpSetGyroTenths(void* h, int tenths) {
+  static_cast<Handle*>(h)->bus.setGyroTenths(tenths);
+}
+void cpSetGyroClock(unsigned ms) { g_gyroClock = ms; }
+void* cpGyroCreate(void* h) {
+  return new diffDrive::CutebotGyro(static_cast<Handle*>(h)->device, &gyroClock);
+}
+void cpGyroDestroy(void* g) { delete static_cast<diffDrive::CutebotGyro*>(g); }
+int cpGyroBegin(void* g) { return static_cast<diffDrive::CutebotGyro*>(g)->begin() ? 1 : 0; }
+int cpGyroPresent(void* g) { return static_cast<diffDrive::CutebotGyro*>(g)->present() ? 1 : 0; }
+int cpGyroRead(void* g) {
+  return static_cast<int>(static_cast<diffDrive::CutebotGyro*>(g)->readGyro());
+}
+float cpGyroHeading(void* g) { return static_cast<diffDrive::CutebotGyro*>(g)->gyroHeading(); }
+float cpGyroRate(void* g) { return static_cast<diffDrive::CutebotGyro*>(g)->gyroRate(); }
 void cpStepPhysics(void* h, float dt) {
   static_cast<Handle*>(h)->bus.step(dt);
 }

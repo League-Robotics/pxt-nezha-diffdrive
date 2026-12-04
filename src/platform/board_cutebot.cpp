@@ -46,6 +46,14 @@ namespace cutebot {
 
 namespace {
 
+#ifndef DIFFDRIVE_HOST_BUILD
+uint32_t gyroClock() {  // [ms]
+  return static_cast<uint32_t>(system_timer_current_time());
+}
+#else
+uint32_t gyroClock() { return 0u; }  // [ms]
+#endif
+
 // The board's own motor pair. A lazy Meyer's singleton, matching
 // board_nezha.cpp's NezhaBoard shape: constructed on first use, not at
 // static-init time. left/right sign defaults are +1/+1 -- UNVERIFIED
@@ -60,6 +68,8 @@ struct CutebotBoard {
   // see cutebot_port.h's own comment for why the sign conversion
   // happens here rather than in CutebotDevice itself.
   CutebotTapAdapter tap{device, left, right};
+  // The V2.1 board's gyro, behind the same MCU (cutebot_port.h).
+  CutebotGyro gyro{device, &gyroClock};
 };
 
 CutebotBoard& board() {
@@ -108,6 +118,11 @@ int boardDiagValue(int ordinal) {
 // ---- hybrid actuation --------------------------------------------------
 
 WheelCommandTap* boardWheelCommandTap() { return &board().tap; }
+
+GyroSource* boardGyro() {
+  CutebotBoard& b = board();
+  return b.gyro.begin() ? &b.gyro : nullptr;
+}
 
 int boardOnboardMode() { return board().device.onboardMode(); }
 bool boardSetOnboardMode(int mode) { return board().device.setOnboardMode(mode); }

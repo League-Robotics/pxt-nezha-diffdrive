@@ -111,6 +111,8 @@ WheelCommandTap* boardWheelCommandTap() {
   DIFFDRIVE_BOARD_DISPATCH(boardWheelCommandTap(), nullptr)
 }
 
+GyroSource* boardGyro() { DIFFDRIVE_BOARD_DISPATCH(boardGyro(), nullptr) }
+
 int boardSpeedPath() { DIFFDRIVE_BOARD_DISPATCH(boardSpeedPath(), 0) }
 
 bool boardSetSpeedPath(int path) {

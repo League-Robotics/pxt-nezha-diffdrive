@@ -5,6 +5,7 @@
 #pragma once
 
 #include "board.h"
+#include "gyro_source.h"
 
 #define DIFFDRIVE_BOARD_IMPL_API                                   \
   BoardMotors boardMotors();                                       \
@@ -13,6 +14,7 @@
   void boardConfigureWiring(int side, uint8_t port, int8_t sign);  \
   int boardDiagValue(int ordinal);                                 \
   WheelCommandTap* boardWheelCommandTap();                         \
+  GyroSource* boardGyro();                                         \
   int boardLineBits();                                             \
   int boardLineGrey(int channel);                                  \
   int boardSpeedPath();                                            \

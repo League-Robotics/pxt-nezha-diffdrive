@@ -96,6 +96,7 @@
 #include <cstdint>
 
 #include "i2c_bus.h"
+#include "gyro_source.h"
 #include "cutebot_actuation_policy.h"
 #include "../core/diffdrive.h"
 #include "../motion/wheel_command_tap.h"
@@ -205,6 +206,17 @@ class CutebotDevice {
   // cmd 0x60 [2, ch]: one channel's grey level, 0..255.
   bool readLineGrey(int channel, uint8_t* greyOut);
 
+  // cmd 0xA0 [0]: the board firmware version, three bytes (major, minor,
+  // patch) -- the extension's own readVersions(). MEASURED zozet
+  // 2026-12-04: 2.1.4.
+  bool readVersion(uint8_t versionOut[3]);
+  // cmd 0xA0 [7]: the V2.1 board's gyro heading, Int32LE tenths of a
+  // degree, CCW+, accumulating (no wrap). Undocumented: the published
+  // extension never reads slot 7. MEASURED zozet 2026-12-04 against the
+  // overhead camera: rest-to-rest turns agreed within 0-2.6 deg, and
+  // -99.5 vs -101.3 deg net over three spins.
+  bool readGyroTenths(int32_t* tenthsOut);
+
   int onboardMode() const { return onboardMode_; }
   bool setOnboardMode(int mode);
   float onboardFloor() const { return onboardFloor_; }
@@ -229,6 +241,8 @@ class CutebotDevice {
   static constexpr uint8_t kCmdOnboard = 0x80;
   static constexpr uint8_t kSelDegreesLeft = 3;
   static constexpr uint8_t kSelDegreesRight = 4;
+  static constexpr uint8_t kSelVersion = 0;
+  static constexpr uint8_t kSelGyro = 7;
 
   // The one low-level write primitive: builds `FF F9 <cmd> <len>
   // <params>`, writes it, and performs the extension's own 1 ms
@@ -392,5 +406,42 @@ class CutebotMotorPort final : public DiffDrive::Motor {
 // 0, exactly as it does for a board with no meaning for it.
 int cutebotBoardDiagValue(const CutebotMotorPort& left,
                           const CutebotMotorPort& right, int ordinal);
+
+// The V2.1 board's own gyro (ELECFREAKS: "V2.1.0 ... added gyroscope,
+// improved turning accuracy"), read through the board's 0x10 MCU. It is a
+// heading-only part; the rate is the change between successive reads over
+// the time between them. begin() decides presence once: board firmware
+// 2.1 or later AND one good slot-7 read. Every read is a 0xA0 select plus
+// a bare read on the same MCU state the encoders use, so callers must hold
+// the bus guard (shims.cpp samples sensors only inside it).
+class CutebotGyro final : public GyroSource {
+ public:
+  using Clock = uint32_t (*)();  // returns [ms]
+  CutebotGyro(CutebotDevice& device, Clock now) : device_(device), now_(now) {}
+
+  bool begin();
+  bool present() const override { return present_; }
+  GyroReadStatus readGyro() override;
+  bool providesHeading() const override { return true; }
+  bool providesRate() const override { return true; }
+  // MEASURED zozet 2026-12-04: the board gyro closed 720 deg of pivots to
+  // 0.3 %, while its wheels curve ~2 deg per metre of straight -- the
+  // encoders, not the gyro, are the worse instrument in motion.
+  bool biasFromMotion() const override { return false; }
+  float gyroHeading() const override { return heading_; }  // [rad] (-pi, pi]
+  float gyroRate() const override { return rate_; }        // [rad/s]
+  int32_t lastTenths() const { return tenths_; }           // [0.1 deg]
+
+ private:
+  CutebotDevice& device_;
+  Clock now_;
+  bool begun_ = false;
+  bool present_ = false;
+  bool havePrevious_ = false;
+  int32_t tenths_ = 0;      // [0.1 deg] last good read
+  uint32_t readAt_ = 0;     // [ms] when it was taken
+  float heading_ = 0.0f;    // [rad]
+  float rate_ = 0.0f;       // [rad/s]
+};
 
 }  // namespace diffDrive

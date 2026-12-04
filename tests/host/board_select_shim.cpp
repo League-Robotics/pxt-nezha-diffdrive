@@ -37,6 +37,7 @@ StubMotor gMotor{true};
   void boardConfigureWiring(int, uint8_t, int8_t) {}                       \
   int boardDiagValue(int) { return diag; }                                 \
   WheelCommandTap* boardWheelCommandTap() { return nullptr; }              \
+  GyroSource* boardGyro() { return nullptr; }                              \
   int boardLineBits() { return 0; }                                        \
   int boardLineGrey(int) { return 0; }                                     \
   int boardSpeedPath() { return 0; }                                       \

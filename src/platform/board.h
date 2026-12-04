@@ -112,6 +112,13 @@ const char* boardRoleName();
 // definition.
 WheelCommandTap* boardWheelCommandTap();
 
+// The board's own gyro, or nullptr when it has none. Cutebot Pro V2.1+
+// carries one behind its 0x10 MCU (cutebot_port.h CutebotGyro); Nezha
+// has none. Probed once on the first call, which must hold the bus guard
+// (shims.cpp's attachSensors()).
+class GyroSource;
+GyroSource* boardGyro();
+
 // Hybrid actuation config (comms/config_fields.h ordinals 43/44): the
 // mode (0 off / 1 threshold-with-hysteresis / 2 plateau-only) and floor
 // [mm/s] CutebotActuationPolicy reads each cycle. Meaningless on a

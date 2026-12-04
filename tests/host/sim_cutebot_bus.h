@@ -145,7 +145,9 @@ class SimCutebotBus final : public diffDrive::I2CBus {
         const uint8_t sel = data[4];
         if (sel == 3) { selection_ = Selection::kDegreesLeft; return 0; }
         if (sel == 4) { selection_ = Selection::kDegreesRight; return 0; }
-        return 1;  // only the degree reads are modelled this ticket
+        if (sel == 0) { selection_ = Selection::kVersion; return 0; }
+        if (sel == 7) { selection_ = Selection::kGyro; return 0; }
+        return 1;
       }
       case kCmdClear: {
         if (paramLen != 1) return 1;
@@ -170,6 +172,19 @@ class SimCutebotBus final : public diffDrive::I2CBus {
         if (len != 1) return 1;
         data[0] = 0x02;  // anything != 1 means v2
         return 0;
+      case Selection::kVersion:
+        if (len != 3) return 1;
+        data[0] = version_[0]; data[1] = version_[1]; data[2] = version_[2];
+        return 0;
+      case Selection::kGyro: {
+        if (len != 4) return 1;
+        const uint32_t u = static_cast<uint32_t>(gyroTenths_);
+        data[0] = static_cast<uint8_t>(u & 0xFF);
+        data[1] = static_cast<uint8_t>((u >> 8) & 0xFF);
+        data[2] = static_cast<uint8_t>((u >> 16) & 0xFF);
+        data[3] = static_cast<uint8_t>((u >> 24) & 0xFF);
+        return 0;
+      }
       case Selection::kDegreesLeft:
       case Selection::kDegreesRight: {
         if (len != 4) return 1;
@@ -244,8 +259,15 @@ class SimCutebotBus final : public diffDrive::I2CBus {
   // already-clamped result.
   uint8_t lastOnboardFrame(int index) const { return lastOnboardFrame_[index]; }
 
+  // The V2.1 board's 0xA0 [0] version and 0xA0 [7] gyro heading
+  // ([0.1 deg], CCW+, accumulating), set by the test.
+  void setVersion(uint8_t major, uint8_t minor, uint8_t patch) {
+    version_[0] = major; version_[1] = minor; version_[2] = patch;
+  }
+  void setGyroTenths(int32_t tenths) { gyroTenths_ = tenths; }
+
  private:
-  enum class Selection { kNone, kRevision, kDegreesLeft, kDegreesRight };
+  enum class Selection { kNone, kRevision, kDegreesLeft, kDegreesRight, kVersion, kGyro };
 
   bool consumeNack() {
     if (!nackArmed_) return false;
@@ -293,6 +315,8 @@ class SimCutebotBus final : public diffDrive::I2CBus {
   float onboardSetpointRight_ = 0.0f;  // [counts/s], post-clamp
   uint32_t onboardFrameCount_ = 0;
   uint8_t lastOnboardFrame_[5] = {0, 0, 0, 0, 0};
+  uint8_t version_[3] = {2, 1, 4};
+  int32_t gyroTenths_ = 0;
 };
 
 }  // namespace HostSim

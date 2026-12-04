@@ -105,6 +105,7 @@ bool boardSetSpeedPath(int path) {
 // refusal shape. No NezhaBoard state backs these; there is nothing to
 // remember.
 WheelCommandTap* boardWheelCommandTap() { return nullptr; }
+GyroSource* boardGyro() { return nullptr; }
 int boardOnboardMode() { return 0; }
 bool boardSetOnboardMode(int) { return false; }
 float boardOnboardFloor() { return 0.0f; }

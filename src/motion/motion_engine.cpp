@@ -7,6 +7,12 @@
 namespace diffDrive {
 
 namespace {
+// A robot more than this off its intended heading was moved by hand (or a
+// move failed): turn and drive from where it really points.
+constexpr float kIntendedTrust = 0.35f;  // [rad] ~20 deg
+}  // namespace
+
+namespace {
 
 // [rad] literal, matching this project's convention rather than <cmath>'s
 // non-standard M_PI.
@@ -123,6 +129,7 @@ void MotionEngine::cancelMove() {
 }
 
 void MotionEngine::wheelsV(float left, float right, uint32_t duration) {
+  intendedValid_ = false;
   kernel_.clearStallLatch();  // a new command gets its own attempt
   const bool wasSegActive = seg_.active;
   const bool wasHoldActive = hold_.active;
@@ -289,6 +296,7 @@ bool MotionEngine::legClosed(uint32_t nowVal, float dt) {
 
 void MotionEngine::wheelsX(float left, float right, float cruise,
                            uint32_t timeout) {
+  intendedValid_ = false;
   {
     // The same reduction the position path takes: a pure straight has
     // left == right, a pure pivot has left == -right.
@@ -314,6 +322,8 @@ void MotionEngine::moveX(float distance, float rotation, float cruise,
     return;
   }
   kernel_.clearStallLatch();  // a new command gets its own attempt
+  closure_ = ClosureState();
+  goal_ = Goal();
   // One blended constant-ratio segment for EVERY (distance, rotation).
   // R = distance / rotation is always a driveable arc: |R| < b/2 only
   // means the inner wheel runs backwards, R = 0 is a spot pivot. There
@@ -328,6 +338,52 @@ void MotionEngine::moveX(float distance, float rotation, float cruise,
   beginSegment(distTarget, yawTarget, cruise, deadline);
   if (arcYawClosure_ && seg_.active && distTarget != 0.0f && yawTarget != 0.0f) {
     seg_.closeYaw = true;
+  }
+  // A forward straight holds the line it starts on: goToW()'s cross-track
+  // steering and residual trim against the estimator, so a chassis that
+  // curves (MEASURED zozet 2026-12-04: ~4 deg per 100 cm leg) is steered
+  // back by the gyro instead of carrying the error into the next pivot.
+  const PoseSource* hs = headingSource_;
+  const bool gyro = hs != nullptr && hs->hasHeadingReference();
+  // Where this command's heading is measured from: the intended heading
+  // when it is still trustworthy, else wherever the robot points now.
+  float base = gyro ? hs->heading() : 0.0f;  // [rad]
+  if (gyro && intendedValid_ &&
+      std::fabs(std::remainder(intended_ - base, 2.0f * kPi)) <= kIntendedTrust) {
+    base = intended_;
+  }
+  intendedValid_ = false;
+  if (seg_.active && distTarget > 0.0f && yawTarget == 0.0f && gyro &&
+      hs->tracksMotion() &&
+      (straightSteering_.enabled || residualTrim_.enabled)) {
+    const float h = base;
+    intended_ = h;
+    intendedValid_ = true;
+    goal_.pose = hs;
+    goal_.startX = hs->x();
+    goal_.startY = hs->y();
+    goal_.unitX = std::cos(h);
+    goal_.unitY = std::sin(h);
+    goal_.x = goal_.startX + distance * goal_.unitX;
+    goal_.y = goal_.startY + distance * goal_.unitY;
+    goal_.speed = cruise;
+    goal_.steered = straightSteering_.enabled;
+    lastTrimCount_ = 0;
+    lastTrimResidual_ = 0.0f;
+    lastTrimTimedOut_ = false;
+  }
+  // A pure pivot ends on the gyro heading, not the encoder count: the same
+  // pivot closure goToW() uses, against the estimator.
+  if (pivotClosure_.enabled && seg_.active && distTarget == 0.0f &&
+      yawTarget != 0.0f && headingSource_ != nullptr &&
+      headingSource_->hasHeadingReference()) {
+    closure_.pose = headingSource_;
+    closure_.target = base + rotation;
+    intended_ = closure_.target;
+    intendedValid_ = true;
+    lastPivotCorrections_ = 0;
+    lastPivotResidual_ = 0.0f;
+    lastPivotTimedOut_ = false;
   }
 }
 
@@ -354,10 +410,12 @@ void MotionEngine::goToR(float x, float y, float speed, float arrive,
   } else {
     moveX(plan.arcLength, plan.theta, speed, timeout);
   }
+  intendedValid_ = false;  // a goto aims at a point, not a heading
 }
 
 void MotionEngine::goToW(const PoseSource& pose, float x, float y,
                          float speed, float arrive, uint32_t timeout) {
+  intendedValid_ = false;
   const float dx = x - pose.x();
   const float dy = y - pose.y();
   const float heading = pose.heading();
@@ -449,6 +507,7 @@ bool MotionEngine::pivotClosed(uint32_t nowVal, float dt) {
   const float pendingDistance = seg_.pendingDistance;
   const float pendingCruise = seg_.pendingCruise;
   const uint32_t deadline = seg_.deadline;
+  const bool pending = seg_.hasPending;
   ClosureState carried = closure_;
   const Goal carriedGoal = goal_;
   ++carried.corrections;
@@ -457,7 +516,7 @@ bool MotionEngine::pivotClosed(uint32_t nowVal, float dt) {
   beginSegment(0.0f, step * 0.5f * effectiveTrackWidth() * countsPerMm(),
                cruise, deadline);
   if (!seg_.active) return false;
-  seg_.hasPending = true;
+  seg_.hasPending = pending;
   seg_.pendingDistance = pendingDistance;
   seg_.pendingCruise = pendingCruise;
   closure_ = carried;
@@ -562,9 +621,15 @@ bool MotionEngine::service() {
       }
       if (seg_.hasPending) {
         if (!pivotClosed(nowVal, dt)) return seg_.active;
+        closure_ = ClosureState();
         kernel_.rearmReferences();
         beginPendingStraightPhase();
         return seg_.active;
+      }
+      if (closure_.pose != nullptr) {
+        // moveX()'s pure pivot: close it on the heading reference.
+        if (!pivotClosed(nowVal, dt)) return seg_.active;
+        closure_ = ClosureState();
       }
       if (goal_.pose != nullptr && !legClosed(nowVal, dt)) return seg_.active;
       if (seg_.closeYaw) {
@@ -654,6 +719,7 @@ bool MotionEngine::service() {
 }
 
 void MotionEngine::endMoveImpl(bool stopPositionPorts) {
+  intendedValid_ = false;  // stopped short: the intended heading was not reached
   // An explicit external end is never a timeout, but a no-op call must not
   // overwrite a still-meaningful earlier verdict.
   if (seg_.active) {
@@ -736,6 +802,7 @@ MotionEngine::PulseResult MotionEngine::firePulseAndSettle(
 MotionEngine::PulseResult MotionEngine::pulseWheels(float ampLeft,
                                                      float ampRight,
                                                      int32_t widthTicks) {
+  intendedValid_ = false;
   kernel_.clearStallLatch();  // a new command gets its own attempt, same
                                // as every other primitive here
   cancelMove();
@@ -744,6 +811,7 @@ MotionEngine::PulseResult MotionEngine::pulseWheels(float ampLeft,
 
 void MotionEngine::beginNudge(float distance, float rotation,
                               uint32_t timeout) {  // [mm] [rad] [ms]
+  intendedValid_ = false;
   kernel_.clearStallLatch();  // a new command gets its own attempt
   cancelMove();
 

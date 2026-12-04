@@ -66,6 +66,8 @@ struct Handle {
   int sampleEvery = 1;  // peRunMove reads the sensors every Nth tick
   uint32_t tick = 0;
   uint32_t legLiveTicks = 0, legDeadTicks = 0;  // active ticks by isLegLive()
+  float wheelScaleLeft = 1.0f;   // true wheel travel / encoder-counted travel
+  float wheelScaleRight = 1.0f;
   float trackError = 1.0f;  // true track width / the engine's
   float posLeft = 0.0f, posRight = 0.0f;  // [counts]
   float truthX = 0.0f, truthY = 0.0f, truthHeading = 0.0f;  // [mm] [rad]
@@ -95,6 +97,10 @@ void peSetGeometry(void* handle, float travelCalib, float trackWidth,
   h->engine.setRotationalSlip(rotationalSlip);
 }
 void peSetTrackError(void* handle, float ratio) { as(handle)->trackError = ratio; }
+void peSetWheelScale(void* handle, float left, float right) {
+  as(handle)->wheelScaleLeft = left;
+  as(handle)->wheelScaleRight = right;
+}
 
 // 0 optical, 1 gyro-only, 2 encoders-only
 void peAttach(void* handle, int config) {
@@ -110,6 +116,7 @@ void peAttachScripted(void* handle, int config) {
 }
 
 void peGyroBias(void* handle, float v) { as(handle)->gyro.setBias(v); }
+void peGyroBiasFromMotion(void* handle, int on) { as(handle)->gyro.setBiasFromMotion(on != 0); }
 void peGyroWander(void* handle, float a, float p) { as(handle)->gyro.setWander(a, p); }
 void peGyroNoise(void* handle, float v) { as(handle)->gyro.setNoise(v); }
 void peGyroSeed(void* handle, uint32_t v) { as(handle)->gyro.setSeed(v); }
@@ -145,9 +152,13 @@ void peDrive(void* handle, float dt, float speedLeft, float speedRight,
   const float dRight = speedRight * dt;  // [mm]
   h->posLeft += dLeft * cpm;
   h->posRight += dRight * cpm;
-  const float dCentre = 0.5f * (dLeft + dRight);
+  // Truth: a wheel can travel more or less than its encoder counted (a
+  // diameter mismatch), which curves a commanded straight.
+  const float tLeft = dLeft * h->wheelScaleLeft;     // [mm]
+  const float tRight = dRight * h->wheelScaleRight;  // [mm]
+  const float dCentre = 0.5f * (tLeft + tRight);
   const float dHeading =
-      (dRight - dLeft) / (h->engine.effectiveTrackWidth() * h->trackError);
+      (tRight - tLeft) / (h->engine.effectiveTrackWidth() * h->trackError);
   const float mid = h->truthHeading + 0.5f * dHeading;
   const float dx = dCentre * std::cos(mid);
   const float dy = dCentre * std::sin(mid);
@@ -270,6 +281,15 @@ void peGoToW(void* handle, float x, float y, float speed, float arrive,
              uint32_t timeoutMs) {
   Handle* h = as(handle);
   h->engine.goToW(h->estimator, x, y, speed, arrive, timeoutMs);
+}
+
+// MOVE_X with the estimator as the engine's heading source (pivot closure
+// on a pure pivot); `useHeading` 0 runs it with no heading source.
+void peMoveX(void* handle, float distance, float rotation, float cruise,
+             uint32_t timeoutMs, int useHeading) {
+  Handle* h = as(handle);
+  h->engine.setHeadingSource(useHeading ? &h->estimator : nullptr);
+  h->engine.moveX(distance, rotation, cruise, timeoutMs);
 }
 
 // Plays the engine against the true robot until its move ends: wheel

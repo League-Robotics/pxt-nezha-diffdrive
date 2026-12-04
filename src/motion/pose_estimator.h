@@ -353,7 +353,9 @@ class PoseEstimator : public PoseSource {
     sinceAnchorTime_ = sinceAnchorTurn_ = 0.0f;
     agree_ = 0;
     skipped_ = 0.0f;
-    bias_.observeMotion(time_, gyroTurn_, encoderTurn_);
+    if (gyro_ != nullptr && gyro_->biasFromMotion()) {
+      bias_.observeMotion(time_, gyroTurn_, encoderTurn_);
+    }
   }
 
   // The output stays on the encoders. Only a jump that then holds steady

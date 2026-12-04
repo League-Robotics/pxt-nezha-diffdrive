@@ -284,8 +284,17 @@ static OtosPort& otosRef();
 
 // Boot probe: which sensors this robot has, handed to the estimator. The
 // bus guard must be held; the probe makes one real I2C read.
+// An OTOS wins (gyro AND optical position); without one, the board's own
+// gyro (Cutebot Pro V2.1+, board.h boardGyro()) is the heading reference.
 static void attachSensors(Rig& r) {
   OtosPort& o = otosRef();
+  if (!o.present()) {
+    GyroSource* g = boardGyro();
+    if (g != nullptr) {
+      r.estimator.attachSensors(g, nullptr, probeSensorConfig(g, nullptr));
+      return;
+    }
+  }
   r.estimator.attachSensors(&o, &o, probeSensorConfig(&o, &o));
 }
 
@@ -299,6 +308,8 @@ static Rig& ensure() {
     // Position moves: the board's ports that have a built-in
     // one; nullptr on a board without (Cutebot) keeps the kernel segment.
     rig->engine.setPositionMotors(boardPositionMotor(0), boardPositionMotor(1));
+    // MOVE_X pivots close on the estimator's heading when it has a gyro.
+    rig->engine.setHeadingSource(&rig->estimator);
     // Kernel defaults: the tovez bake (boot_calibration.cpp) with
     // NEUTRAL wheel gains -- a generic kit starts uncorrected.
     DiffDrive::DifferentialDrive::Config cfg;
