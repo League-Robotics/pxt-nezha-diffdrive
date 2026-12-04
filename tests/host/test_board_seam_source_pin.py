@@ -50,20 +50,15 @@ def test_board_h_defines_both_board_literals():
     assert re.search(r"#define DIFFDRIVE_BOARD_CUTEBOT_PRO\s+2\b", _BOARD_H)
 
 
-def test_board_h_defaults_to_nezha():
-    """Absent a build-supplied -DDIFFDRIVE_BOARD, board.h must select
-    Nezha -- the whole "existing fleet build unaffected" guarantee
-    hinges on this default, per docs/design/cutebot-pro-support.md
-    S4."""
+def test_board_h_defaults_to_no_board():
+    """Absent a build-supplied -DDIFFDRIVE_BOARD or make_deploy bake,
+    the build is the universal hex: no board until one is stored."""
     match = re.search(
         r"#ifndef DIFFDRIVE_BOARD\s*\n#define DIFFDRIVE_BOARD (\w+)",
         _BOARD_H,
     )
     assert match, "board.h: no '#ifndef DIFFDRIVE_BOARD / #define DIFFDRIVE_BOARD <x>' default found"
-    assert match.group(1) == "DIFFDRIVE_BOARD_NEZHA", (
-        f"board.h's default DIFFDRIVE_BOARD is {match.group(1)!r}, "
-        f"expected DIFFDRIVE_BOARD_NEZHA"
-    )
+    assert match.group(1) == "DIFFDRIVE_BOARD_NONE"
 
 
 def test_board_h_declares_the_composition_hooks():
@@ -208,11 +203,9 @@ def test_configure_motor_uses_board_wiring_hooks():
 # from nezha_port.cpp.
 # ---------------------------------------------------------------------
 
-def test_board_nezha_cpp_guarded_by_the_board_literal():
-    assert "#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_NEZHA" in _BOARD_NEZHA_CPP
-    assert _BOARD_NEZHA_CPP.rstrip().endswith(
-        "#endif  // DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_NEZHA"
-    )
+def test_board_nezha_cpp_lives_in_its_own_namespace():
+    assert "#if DIFFDRIVE_BOARD" not in _BOARD_NEZHA_CPP
+    assert "namespace nezha {" in _BOARD_NEZHA_CPP
 
 
 def test_board_nezha_cpp_owns_the_tracked_motor_construction():
@@ -221,7 +214,9 @@ def test_board_nezha_cpp_owns_the_tracked_motor_construction():
 
 
 def test_board_nezha_cpp_defines_the_emergency_stop_frame():
-    assert 'extern "C" void diffdrive_emergency_motor_stop() {' in _BOARD_NEZHA_CPP
+    assert "void emergencyMotorStop() {" in _BOARD_NEZHA_CPP
+    select = (_SRC_DIR / "platform" / "board_select.cpp").read_text()
+    assert 'extern "C" void diffdrive_emergency_motor_stop() {' in select
     assert "kRegMotorRun" in _BOARD_NEZHA_CPP
     assert "kDirCw" in _BOARD_NEZHA_CPP
 
@@ -240,10 +235,9 @@ def test_nezha_port_cpp_no_longer_defines_the_emergency_stop_frame():
 # protocol.cpp: kRole gated on DIFFDRIVE_BOARD, Nezha branch unchanged.
 # ---------------------------------------------------------------------
 
-def test_protocol_cpp_gates_krole_on_diffdrive_board():
+def test_protocol_cpp_takes_the_role_from_the_active_board():
     assert '#include "../platform/board.h"' in _PROTOCOL_CPP
-    assert "#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_NEZHA" in _PROTOCOL_CPP
-    # The exact pinned literal test_setdevicerole_precedence_source_pin.py
-    # also checks -- restated here because THIS test is the one that
-    # documents why it now sits inside an #if.
-    assert 'constexpr const char* kRole = "NEZHA2";' in _PROTOCOL_CPP
+    assert "boardRoleName()" in _PROTOCOL_CPP
+    assert "#if DIFFDRIVE_BOARD" not in _PROTOCOL_CPP
+    select = (_SRC_DIR / "platform" / "board_select.cpp").read_text()
+    assert 'case DIFFDRIVE_BOARD_NEZHA: return "NEZHA2";' in select

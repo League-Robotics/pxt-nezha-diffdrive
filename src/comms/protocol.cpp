@@ -100,34 +100,15 @@ constexpr const char* kVersion = "1.20261115.2";  // baked by config/hooks/versi
                                               // at `dotconfig version bump`; see the
                                               // note above
 
-// kRole/kCommonName: the HELLO banner's literal "NEZHA2"/"robot"
-// prefix, named so Protocol::Protocol() has a source to seed
-// roleBuf_/commonNameBuf_ from. NOT deploy-injected like kProfile --
-// make_deploy.py's `_inject_profile()` regex matches only the exact
-// name `kProfile`, so this is safe, but re-check before adding a third
-// `k*Profile`-adjacent name.
+// kCommonName: the HELLO banner's literal "robot" common name, named so
+// Protocol::Protocol() has a source to seed commonNameBuf_ from. NOT
+// deploy-injected like kProfile -- make_deploy.py's `_inject_profile()`
+// regex matches only the exact name `kProfile`.
 //
-// kRole is selected by DIFFDRIVE_BOARD (platform/board.h) rather than a
-// single literal, since the HELLO banner's role string is one of the
-// sites that leaks which physical board a build targets above its
-// Motor port. The Nezha branch's literal text is UNCHANGED (still
-// exactly `constexpr const char* kRole = "NEZHA2";`), so an existing
-// `--board nezha`/default build's banner is byte-identical; only a
-// build actually selecting a different board would ever compile the
-// #else branch below. Everything downstream of kRole (the constructor
-// seed, setDeviceRole()'s runtime override, sendBanner()'s read of
-// roleBuf_) is unchanged.
-#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_NEZHA
-constexpr const char* kRole = "NEZHA2";
-#elif DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_CUTEBOT_PRO
-// The Cutebot Pro's own HELLO banner role. UNVERIFIED against a
-// real board (no Cutebot has answered a HELLO yet) -- this is a
-// naming choice, not a measurement, and is easy to change before
-// real bring-up if the stakeholder wants something else.
-constexpr const char* kRole = "CUTEBOTPRO";
-#else
-#error "protocol.cpp: kRole has no definition for this DIFFDRIVE_BOARD selection"
-#endif
+// The banner's ROLE is the active board's (board.h boardRoleName():
+// "NEZHA2", "CUTEBOTPRO", "NOBOARD"), read when the banner is built
+// rather than at construction, so it reflects the board selected at
+// boot; setDeviceRole() still overrides it.
 constexpr const char* kCommonName = "robot";
 
 // WiFi credentials, injected into the SCRATCH COPY ONLY by
@@ -167,11 +148,12 @@ constexpr uint32_t kPollInterval = 5;  // [ms]
 
 }  // namespace
 
-// Seeds roleBuf_/commonNameBuf_ from kRole/kCommonName -- a char array
+// Leaves roleBuf_ empty (the board's own role -- buildIdentity()) and
+// seeds commonNameBuf_ from kCommonName -- a char array
 // member can't be NSDMI'd from a runtime const char*; see protocol.h's
 // "NSDMI, not a hand-written constructor" comment.
 Protocol::Protocol() {
-  snprintf(roleBuf_, sizeof(roleBuf_), "%s", kRole);
+  roleBuf_[0] = '\0';
   snprintf(commonNameBuf_, sizeof(commonNameBuf_), "%s", kCommonName);
   snprintf(profileBuf_, sizeof(profileBuf_), "%s", kProfile);
 }
@@ -870,7 +852,7 @@ Wire::Identity Protocol::buildIdentity() {
   identity.name = microbit_friendly_name();
   identity.serial = serialBuf_;
   identity.drivetrain = kDrivetrain;
-  identity.role = roleBuf_;
+  identity.role = roleBuf_[0] != '\0' ? roleBuf_ : boardRoleName();
   identity.commonName = commonNameBuf_;
   identity.profile = profileBuf_;
   identity.version = kVersion;

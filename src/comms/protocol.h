@@ -424,7 +424,7 @@ class Protocol {
   // Program-owned role/common-name (setDeviceRole()), seeded from
   // kRole/kCommonName by the constructor. Deliberately NOT NSDMI'd --
   // see the "NSDMI, not a hand-written constructor" comment below.
-  char roleBuf_[24];        // seeded from kRole, overwritten by setDeviceRole()
+  char roleBuf_[24];        // empty = the board's role; set by setDeviceRole()
   char commonNameBuf_[24];  // seeded from kCommonName, overwritten by setDeviceRole()
   uint8_t deviceRoleTruncated_ = 0;  // bit0 role, bit1 commonName
 

@@ -1400,10 +1400,10 @@ off — recorded in
 
 **Board composition (`platform/board.h`, `platform/board_nezha.cpp`,
 `platform/board_cutebot.cpp` — sprint 040 ticket 001, extended by
-ticket 002/004).** One compile-time literal, `DIFFDRIVE_BOARD`
-(`DIFFDRIVE_BOARD_NEZHA` / `DIFFDRIVE_BOARD_CUTEBOT_PRO`, defaulting to
-Nezha so every fleet robot's absent `geometry.firmware_bake.board` key
-still means Nezha), decides which board `shims.cpp`'s `Rig` composes.
+ticket 002/004; made a runtime selection 2026-12).** The board is chosen
+once per boot -- stored `#board` setting, else the `DIFFDRIVE_BOARD`
+bake, else none (see platform/DESIGN.md) -- and decides which board
+`shims.cpp`'s `Rig` composes.
 Before this sprint `Rig` declared two concrete `NezhaMotorPort`
 members inline; it now composes a `BoardMotors{left, right}` reference
 pair from whichever board is selected, and `configureMotor()`/

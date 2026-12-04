@@ -888,6 +888,11 @@ bool engineMoveEndedByWrongWay() {
   return g_activeWaHandle->engine.lastSegmentEndedByWrongWay();
 }
 
+// board.h's boardSelected(): true unless a test clears it with
+// waSetBoardSelected(), to prove the motion verbs refuse with no board.
+static bool g_boardSelected = true;
+bool boardSelected() { return g_boardSelected; }
+
 // Mirrors the subset of shims.cpp's real diagValue() switch
 // wire_adapter.cpp's status() actually reads (see that file's kDiag*
 // constants) -- read straight off the SAME kernel setWheelsTimed()/
@@ -983,6 +988,10 @@ int wheelSpeed(int which) {
 }  // namespace diffDrive
 
 extern "C" {
+
+void waSetBoardSelected(int selected) {
+  diffDrive::g_boardSelected = selected != 0;
+}
 
 // ============================================================================
 // WvHandle: WireHandler + WireMockAdapter -- decode/dispatch tests

@@ -34,6 +34,9 @@ void setWheelsTimed(int left, int right, uint32_t duration);  // [mm/s] [mm/s] [
 void setKernelValue(int field, int value);
 int getConfigValue(int field);
 int diagValue(int what);
+// platform/board.h: false until a board is selected at boot. Every
+// motion verb below refuses with kNotReady (err 8) while it is false.
+bool boardSelected();
 
 void engineWheelsX(float left, float right, float cruise,
                    uint32_t timeout);  // [mm] [mm] [mm/s] [ms]
@@ -376,6 +379,7 @@ Wire::Result WireAdapter::onWheelsV(float left, float right,
   // identically -- see setExternalOwner()'s own doc comment
   // (wire_adapter.h).
   if (externalOwner_ != MotionOwner::kNone) return Wire::Result::kBusy;
+  if (!boardSelected()) return Wire::Result::kNotReady;
   if (duration > kWheelsVDurationCeiling) return Wire::Result::kRange;
   // Refuse BEFORE the cast below runs at all -- see
   // kWireBoundaryCastCeiling's own doc comment
@@ -418,6 +422,7 @@ Wire::Result WireAdapter::onWheelsX(float left, float right, float cruise,
                                     uint32_t timeout, uint32_t id) {
   // See onWheelsV()'s identical check above.
   if (externalOwner_ != MotionOwner::kNone) return Wire::Result::kBusy;
+  if (!boardSelected()) return Wire::Result::kNotReady;
   // A speed ceiling has no sign -- refuse outright rather than take its
   // magnitude, or fall into wheelsX()'s own non-positive-cruise no-op
   // (motion_engine.h), which would silently accept this as "nothing to
@@ -452,6 +457,7 @@ Wire::Result WireAdapter::onMoveX(float distance, float rotation,
                                   uint32_t id) {
   // See onWheelsV()'s identical check above.
   if (externalOwner_ != MotionOwner::kNone) return Wire::Result::kBusy;
+  if (!boardSelected()) return Wire::Result::kNotReady;
   // Same cruise <0 handling as onWheelsX() above; the ==0 substitution
   // itself now goes through resolveDefaultCruise() (SUC-003) instead
   // of the flat engineDefaultCruise() directly. D is
@@ -496,6 +502,7 @@ Wire::Result WireAdapter::onMoveV(float v_x, float omega, uint32_t duration,
                                   uint32_t id) {
   // See onWheelsV()'s identical check above.
   if (externalOwner_ != MotionOwner::kNone) return Wire::Result::kBusy;
+  if (!boardSelected()) return Wire::Result::kNotReady;
   // Shares WHEELS_V's own ceiling and "duration is the lease" rationale
   // -- see kWheelsVDurationCeiling's own doc comment (wire_adapter.h).
   if (duration > kWheelsVDurationCeiling) return Wire::Result::kRange;
@@ -521,6 +528,7 @@ Wire::Result WireAdapter::onGoToR(float x, float y, float speed, float arrive,
                                   uint32_t timeout, uint32_t id) {
   // See onWheelsV()'s identical check above.
   if (externalOwner_ != MotionOwner::kNone) return Wire::Result::kBusy;
+  if (!boardSelected()) return Wire::Result::kNotReady;
   // `speed`'s <0 handling mirrors onWheelsX()/onMoveX() above -- see
   // this method's own doc comment (wire_adapter.h) for why (`speed`
   // plays `cruise`'s role for the underlying moveX() call). The ==0
@@ -552,6 +560,7 @@ Wire::Result WireAdapter::onGoToW(float x, float y, float speed, float arrive,
                                   uint32_t timeout, uint32_t id) {
   // See onWheelsV()'s identical check above.
   if (externalOwner_ != MotionOwner::kNone) return Wire::Result::kBusy;
+  if (!boardSelected()) return Wire::Result::kNotReady;
   // Same speed <0 handling as onGoToR() above, and the same
   // resolveDefaultCruise() substitution on ==0 (SUC-003) -- but
   // UNLIKE onGoToR()'s (x, y) (already body-frame, i.e. already the
@@ -1010,6 +1019,7 @@ Wire::Result WireAdapter::execPulse(const char* const* argv, size_t argc,
                                     char* result, size_t resultCapacity,
                                     bool& hasResult) {
   if (externalOwner_ != MotionOwner::kNone) return Wire::Result::kBusy;
+  if (!boardSelected()) return Wire::Result::kNotReady;
   if (argc != 3) return Wire::Result::kBadArg;
 
   char* endPtr = nullptr;

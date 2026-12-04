@@ -46,11 +46,9 @@ _PROTOCOL_CPP = (_SRC_DIR / "comms" / "protocol.cpp").read_text()
 # construction and the fault-context emergency-stop frame.
 # ---------------------------------------------------------------------
 
-def test_board_cutebot_cpp_guarded_by_the_board_literal():
-    assert "#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_CUTEBOT_PRO" in _BOARD_CUTEBOT_CPP
-    assert _BOARD_CUTEBOT_CPP.rstrip().endswith(
-        "#endif  // DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_CUTEBOT_PRO"
-    )
+def test_board_cutebot_cpp_lives_in_its_own_namespace():
+    assert "#if DIFFDRIVE_BOARD" not in _BOARD_CUTEBOT_CPP
+    assert "namespace cutebot {" in _BOARD_CUTEBOT_CPP
 
 
 def test_board_cutebot_cpp_owns_the_tracked_device_and_port_construction():
@@ -89,7 +87,7 @@ def test_board_diag_value_delegates_to_cutebot_board_diag_value():
 
 
 def test_board_cutebot_cpp_defines_the_emergency_stop_frame():
-    assert 'extern "C" void diffdrive_emergency_motor_stop() {' in _BOARD_CUTEBOT_CPP
+    assert "void emergencyMotorStop() {" in _BOARD_CUTEBOT_CPP
     assert "CutebotDevice::kCmdWheel" in _BOARD_CUTEBOT_CPP
     assert "CutebotDevice::kWheelBoth" in _BOARD_CUTEBOT_CPP
     assert "CutebotDevice::kAddress" in _BOARD_CUTEBOT_CPP
@@ -170,11 +168,6 @@ def test_cutebot_port_h_declares_wiring_result():
 # rather than replacing it).
 # ---------------------------------------------------------------------
 
-def test_protocol_cpp_gates_krole_on_cutebot_pro_too():
-    assert "#elif DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_CUTEBOT_PRO" in _PROTOCOL_CPP
-    assert 'constexpr const char* kRole = "CUTEBOTPRO";' in _PROTOCOL_CPP
-    # The Nezha branch must still exist, unmodified, above the new one.
-    assert 'constexpr const char* kRole = "NEZHA2";' in _PROTOCOL_CPP
-    nezha_index = _PROTOCOL_CPP.index('kRole = "NEZHA2"')
-    cutebot_index = _PROTOCOL_CPP.index('kRole = "CUTEBOTPRO"')
-    assert nezha_index < cutebot_index
+def test_board_select_reports_the_cutebot_role():
+    select = (_SRC_DIR / "platform" / "board_select.cpp").read_text()
+    assert 'case DIFFDRIVE_BOARD_CUTEBOT_PRO: return "CUTEBOTPRO";' in select

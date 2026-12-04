@@ -26,7 +26,11 @@ SOURCES = [
     _SRC / "motion" / "motion_engine.cpp",
     _SRC / "motion" / "velocity_shaper.cpp",
     _SRC / "platform" / "nezha_port.cpp",
+    _SRC / "platform" / "board_select.cpp",
     _SRC / "platform" / "board_nezha.cpp",
+    _SRC / "platform" / "board_cutebot.cpp",
+    _SRC / "platform" / "cutebot_port.cpp",
+    _SRC / "platform" / "cutebot_actuation_policy.cpp",
     _SRC / "platform" / "otos_port.cpp",
     _SRC / "platform" / "vfp_guard.cpp",
     _SRC / "platform" / "microbit_i2c_bus.cpp",
@@ -35,7 +39,10 @@ SOURCES = [
 ]
 
 PRODUCTION_FLAGS = ["-I", str(_HERE / "pxt_host_stub"),
-                    "-DDIFFDRIVE_HOST_BUILD"]
+                    "-DDIFFDRIVE_HOST_BUILD",
+                    # The rig simulates a Nezha brick: bake that board,
+                    # as make_deploy does for a fleet robot.
+                    "-DDIFFDRIVE_BOARD=DIFFDRIVE_BOARD_NEZHA"]
 
 # diagValue() ordinals the estimator wiring reads
 DIAG_BIAS = 42          # [cdeg/min]

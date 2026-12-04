@@ -1,6 +1,6 @@
 // shims.cpp -- the MakeCode-facing C++ surface. Composes the DiffDrive
 // kernel (self-contained control law) with a board-supplied motor pair
-// (platform/board.h -- Nezha by default) and the CODAL platform ports,
+// (platform/board.h -- selected at boot) and the CODAL platform ports,
 // and adds the application-layer pieces the kernel deliberately does
 // not contain:
 //
@@ -123,8 +123,8 @@ struct Rig {
   // NezhaBoard, not here -- see that file for the unmoved construction
   // lines tools/make_deploy.py's `_MOTOR_BAKE_RES` still bakes
   // per-robot. `left`/`right` below bind to whichever board
-  // platform/board.h selects (Nezha by default, so an existing fleet
-  // build is unaffected); DiffDrive::DifferentialDrive only ever needs
+  // platform/board.h selected at boot (none: two inert motors). The
+  // DiffDrive::DifferentialDrive only ever needs
   // the Motor interface, never the concrete port type.
   BoardMotors motors = boardMotors();
   DiffDrive::Motor& left = motors.left;
@@ -353,33 +353,45 @@ static Rig& ensure() {
     // 12-leg rerun before anyone bakes it.
     cfg.twistHoldGain = 4.0f;        // [1/s]
     cfg.cyclePeriod = 24;            // [ms]
-#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_CUTEBOT_PRO
-    // MEASURED zetuv 2026-10-20 on the field: this chassis only arcs
-    // when the inner wheel is braked, which takes proportional gain;
-    // the heading hold then winds up and stalls it on one wheel.
-    cfg.kp = 1.0f;
-    cfg.twistHoldGain = 0.0f;
-    // The board reports whole wheel degrees, so velocity steps ~18 mm/s
-    // per cycle and kp turns each step into a duty kick: kp 4 jerked every
-    // drive, and ki 15-20 made both wheels hunt together (~2 Hz) in turns.
-    // A pivot scrubs, needing ~2x the duty of the same wheel speed driven
-    // straight; twist feedforward supplies that up front instead of
-    // integral. MEASURED zetuv 2026-10-21: pivot speed on target, swing at
-    // the encoder's own resolution, duty steps ~4 % per cycle.
-    cfg.twistFeedForward = 2.0f;
-    cfg.pidMax = 9000.0f;            // [counts/s]
-    cfg.iMax = 9000.0f;              // [counts/s]
-    cfg.posErrMax = 200.0f;          // [counts]
-#endif
+    const bool cutebot = activeBoard() == DIFFDRIVE_BOARD_CUTEBOT_PRO;
+    if (cutebot) {
+      // MEASURED zetuv 2026-10-20 on the field: this chassis only arcs
+      // when the inner wheel is braked, which takes proportional gain;
+      // the heading hold then winds up and stalls it on one wheel.
+      cfg.kp = 1.0f;
+      cfg.twistHoldGain = 0.0f;
+      // The board reports whole wheel degrees, so velocity steps ~18 mm/s
+      // per cycle and kp turns each step into a duty kick: kp 4 jerked every
+      // drive, and ki 15-20 made both wheels hunt together (~2 Hz) in turns.
+      // A pivot scrubs, needing ~2x the duty of the same wheel speed driven
+      // straight; twist feedforward supplies that up front instead of
+      // integral. MEASURED zetuv 2026-10-21: pivot speed on target, swing at
+      // the encoder's own resolution, duty steps ~4 % per cycle.
+      cfg.twistFeedForward = 2.0f;
+      cfg.pidMax = 9000.0f;            // [counts/s]
+      cfg.iMax = 9000.0f;              // [counts/s]
+      cfg.posErrMax = 200.0f;          // [counts]
+    }
     rig->kernel.setConfig(cfg);
-#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_CUTEBOT_PRO
-    // It cannot creep the last fraction of a degree; a 0.3 deg window
-    // left every turn pushing until it stalled.
-    rig->engine.limits().setArriveYaw(2.0f);
-    // Its arcs end ~10 deg short of a 45 deg rotation (the inner wheel
-    // is not braked hard enough), so finish them with a pivot.
-    rig->engine.setArcYawClosure(true);
-#endif
+    if (cutebot) {
+      // It cannot creep the last fraction of a degree; a 0.3 deg window
+      // left every turn pushing until it stalled.
+      rig->engine.limits().setArriveYaw(2.0f);
+      // Its arcs end ~10 deg short of a 45 deg rotation (the inner wheel
+      // is not braked hard enough), so finish them with a pivot.
+      rig->engine.setArcYawClosure(true);
+      // motion_engine.h's geometry defaults are the Nezha chassis's
+      // unless make_deploy baked this build for a Cutebot. Selected at
+      // runtime instead, start from the Cutebot Pro chassis as MEASURED
+      // on zetuv 2026-10-20/24 (radio-robot-lib config/robots/
+      // zetuv.json firmware_bake._provenance); stored calibration,
+      // applied later by setupRobot(), still overrides these.
+      if (bakedBoard() != DIFFDRIVE_BOARD_CUTEBOT_PRO) {
+        rig->engine.setTravelCalib(0.441f);  // [mm/deg]
+        rig->engine.setTrackWidth(91.0f);    // [mm]
+        rig->engine.setRotationalSlip(0.959f);
+      }
+    }
     rig->kernel.begin();   // primes encoders, arms boot zero-write
 
     // The estimator's sensors come up here, not in the user program: most
@@ -2167,10 +2179,19 @@ int lineSensorGrey(int channel) {
   return grey;
 }
 
-// Which board this build composed (platform/board.h): 1 Nezha,
-// 2 Cutebot Pro.
+// Which board this boot drives (platform/board.h): 0 none, 1 Nezha,
+// 2 Cutebot Pro. Latches the selection.
 //%
-int boardKind() { return DIFFDRIVE_BOARD; }
+int boardKind() { return activeBoard(); }
+
+// The board the build baked in (make_deploy), 0 when none.
+//%
+int bakedBoardKind() { return bakedBoard(); }
+
+// Asks for this boot's board before the robot is first used: false
+// when `kind` is unknown or the board is already in use.
+//%
+bool requestBoard(int kind) { return selectBoard(kind); }
 
 //%
 int otosBegin() {  // -> raw product id, for diagnostics only; readiness

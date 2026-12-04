@@ -4421,3 +4421,34 @@ def test_wire_set_position_mode_reaches_the_engine(wa):
     wa.feed(b"MOVE_X 200 0 150 5000 #2\n")
     assert wa.take_sink() == _ack(2)
     assert wa.position_move_active()
+
+
+# ---------------------------------------------------------------------------
+# No board selected (platform/board.h): every motion verb is refused with
+# ERR_NOT_CONFIGURED (err 8) instead of driving inert motors into a stall.
+# STOP still answers.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("line", [
+    b"WHEELS_V 100 100 1000 #1\n",
+    b"WHEELS_X 100 100 100 1000 #1\n",
+    b"MOVE_X 500 0 100 4000 #1\n",
+    b"MOVE_V 100 0 1000 #1\n",
+    b"GO_TO_R 300 0 100 20 4000 #1\n",
+    b"GO_TO_W 300 0 100 20 4000 #1\n",
+])
+def test_motion_verbs_refused_with_no_board(motion_verb_lib, wa, line):
+    motion_verb_lib.waSetBoardSelected.argtypes = [ctypes.c_int]
+    wa.set_max_duty(100.0)
+    wa.set_full_duty_velocity(1000.0)
+    assert wa.begin() == STATUS_OK
+    motion_verb_lib.waSetBoardSelected(0)
+    try:
+        wa.feed(line)
+        assert wa.take_sink() == _ack(1) + _err(8, 1)
+        assert not wa.has_live_motion_obligation()
+        wa.feed(b"STOP #2\n")
+        assert wa.take_sink().startswith(_ack(2))
+    finally:
+        motion_verb_lib.waSetBoardSelected(1)

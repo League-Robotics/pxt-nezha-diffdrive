@@ -140,6 +140,7 @@ DEPLOY_FAULT_SPIN = os.path.join(REPO, '.tmp', 'deploy-faultspin')
 HEX_FAULT_SPIN = os.path.join(DEPLOY_FAULT_SPIN, 'built', 'binary.hex')
 
 ELITE = '/Volumes/Proj/proj/robot-projects/radio-robot-elite'
+MBTOOLS = os.environ.get('MBTOOLS', '/Volumes/Proj/proj/robot-projects/mbtools')
 
 # radio-robot-lib's own per-robot config tree -- the fleet's one
 # canonical source for facts like a robot's assigned radio channel
@@ -293,22 +294,16 @@ EXPECTED_CPP_FILES = [
     'src/comms/wire_handler.cpp',
     'src/core/diffdrive.cpp',
     'src/motion/motion_engine.cpp',
-    # Sprint 040 ticket 001 (board-composition seam): board_nezha.cpp is
-    # the Nezha half of platform/board.h's compile-time seam -- see that
-    # file's own header comment. Sprint 040 ticket 002 adds the Cutebot
-    # half (board_cutebot.cpp) and its own port implementation
-    # (cutebot_port.cpp) -- both are always compiled (PXT builds every
-    # file in pxt.json's `files`; the DIFFDRIVE_BOARD `#if` inside each
-    # board_*.cpp is the only switch), regardless of which board a given
-    # build's DIFFDRIVE_BOARD selects.
+    # Both boards' drivers are compiled into every build; board_select.cpp
+    # picks one at boot (platform/board.h).
+    'src/platform/board_select.cpp',
     'src/platform/board_nezha.cpp',
     'src/platform/board_cutebot.cpp',
     'src/platform/nezha_port.cpp',
     'src/platform/cutebot_port.cpp',
     # Sprint 040 ticket 004: the hybrid-actuation policy is a pure
     # function/class with no board or I2C reference of its own (see its
-    # own header comment) -- always compiled, same as every other file
-    # in this list, regardless of DIFFDRIVE_BOARD.
+    # own header comment).
     'src/platform/cutebot_actuation_policy.cpp',
     'src/platform/otos_port.cpp',
     'src/platform/vfp_guard.cpp',
@@ -1180,16 +1175,15 @@ def _read_robot_firmware_bake(robot):
 
 # ---- per-robot board selection bake --------------------------------------
 #
-# `geometry.firmware_bake.board` -- which physical board this build
-# composes against (platform/board.h's DIFFDRIVE_BOARD literal). Opt-in
-# like every other firmware_bake key: absent, `board.h` keeps its
-# tracked `DIFFDRIVE_BOARD_NEZHA` default and every existing fleet
-# build stays byte-identical (sprint 040 ticket 001's own guarantee).
-# See docs/design/cutebot-pro-support.md Sec.4 -- runtime 0x10
-# autodetection was deliberately rejected in favor of this same
-# baked-and-reported convention _inject_radio_channel()/_inject_profile()/
-# _inject_geometry() already use.
+# `geometry.firmware_bake.board` -- the board this build boots on
+# unless the robot has a board stored in flash (platform/board.h: the
+# stored `#board` setting wins, then this bake). The tracked board.h
+# default is DIFFDRIVE_BOARD_NONE -- the universal hex, which refuses
+# motion until a board is stored. A per-robot build always knows its
+# robot, so an absent key bakes 'nezha', the board every fleet config
+# without the key was built for.
 _BOARD_BAKE_LITERALS = {
+    'none': 'DIFFDRIVE_BOARD_NONE',  # the universal hex
     'nezha': 'DIFFDRIVE_BOARD_NEZHA',
     'cutebot-pro': 'DIFFDRIVE_BOARD_CUTEBOT_PRO',
 }
@@ -1200,27 +1194,16 @@ _BOARD_BAKE_RE = re.compile(r'(#define DIFFDRIVE_BOARD )DIFFDRIVE_BOARD_\w+')
 def _inject_board(deploy_dir, robot):
     """Substitute `deploy_dir`'s copy of `src/platform/board.h`'s
     `#define DIFFDRIVE_BOARD ...` line with `robot`'s
-    `firmware_bake.board`, when it declares one.
-
-    Absent key: a no-op, returns `[]` -- `board.h` is never opened,
-    let alone written, so it stays byte-identical to the checked-in
-    source (this is what SUC-001's byte-identity acceptance criterion
-    rests on). `"nezha"` is an EXPLICIT no-op: it still opens the file
-    and re-substitutes the same literal back in (so a typo'd site
-    count would still be caught), and still reports back through the
-    `(name, value)` list like every other bake here, so a build log
-    can show the choice was made on purpose rather than merely
-    defaulted. `"cutebot-pro"` selects the Cutebot literal. Anything
+    `firmware_bake.board`, or 'nezha' when it declares none. Anything
     else -- a typo, the wrong type -- exits loudly naming the bad
-    value, the robot and the config path, per this sprint's own hard
-    constraint against silently falling back to Nezha.
+    value, the robot and the config path.
 
     Returns the list of `(name, value)` injected, like
     `_inject_geometry()`/`_inject_motors()`."""
     bake = _read_robot_firmware_bake(robot)
     board = bake.get('board') if bake else None
     if board is None:
-        return []
+        board = 'nezha'
     if not isinstance(board, str) or board not in _BOARD_BAKE_LITERALS:
         sys.exit(f"make_deploy: geometry.firmware_bake.board for '{robot}' "
                   f"is {board!r}; expected one of "
@@ -1362,10 +1345,9 @@ def _inject_motors(deploy_dir, robot):
     "cutebot-pro"` and a `firmware_bake.motors` block. The substitution
     below would still "succeed" in that case -- `board_nezha.cpp` is
     always compiled (EXPECTED_CPP_FILES's own comment) -- but its
-    entire body, including the two `NezhaMotorPort` lines this bakes
-    over, sits behind `#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_NEZHA`
-    (see that file's header), so on a Cutebot build the bake would
-    compile into dead code and never run. A robot config carrying both
+    NezhaBoard, including the two `NezhaMotorPort` lines this bakes
+    over, is never constructed on a Cutebot robot, so the bake would
+    never run. A robot config carrying both
     keys is exactly the stale-config trap this fleet's own rules warn
     about (`.claude/rules/tag-yaw-is-the-front-edge-not-the-hat.md`'s
     camlink mounts-table story) -- caught here instead of silently
@@ -1458,11 +1440,11 @@ def _run_pxt_build(deploy_dir=None, hex_path=None):
       no legitimate reason for this to ever be anything else. This is
       what makes `pxt-core` select `appTargetVariant=mbcodal` up front
       and never build V1 at all.
-    * `PXT_FORCE_LOCAL` defaults to `'1'` (local Docker compile) but
-      honors an already-set ambient value -- e.g. `PXT_FORCE_LOCAL=0`
-      opts back into the MakeCode cloud compiler. This is what makes a
-      bare `uv run python tools/make_deploy.py` compile locally with no
-      env-var prefix required.
+    * `PXT_FORCE_LOCAL` defaults to `'1'` (local Docker compile).
+      `PXT_FORCE_LOCAL=0` (or empty) selects the MakeCode cloud
+      compiler: pxt-core treats ANY non-empty value as "force local"
+      (`!!process.env.PXT_FORCE_LOCAL`), so the variable is removed and
+      `pxt build --cloud-build` is run instead.
     """
     if deploy_dir is None:
         deploy_dir = DEPLOY
@@ -1472,9 +1454,14 @@ def _run_pxt_build(deploy_dir=None, hex_path=None):
         os.remove(hex_path)
     env = dict(os.environ)
     env['PXT_COMPILE_SWITCHES'] = 'csv-mbcodal'
-    env.setdefault('PXT_FORCE_LOCAL', '1')
+    build_cmd = ['pxt', 'build']
+    if env.get('PXT_FORCE_LOCAL', '1') in ('', '0'):
+        env.pop('PXT_FORCE_LOCAL', None)
+        build_cmd.append('--cloud-build')
+    else:
+        env.setdefault('PXT_FORCE_LOCAL', '1')
     proc = subprocess.Popen(
-        ['pxt', 'build'], cwd=deploy_dir, env=env,
+        build_cmd, cwd=deploy_dir, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
     lines = []
@@ -1560,7 +1547,11 @@ def build(run_fn=None, hex_path=None, label=''):
             'checkpoint triage" section.'
         )
 
-    missing = _check_translation_units(output)
+    # A cloud build compiles remotely and prints no per-file CMake lines,
+    # so there is nothing to check; the fetched hex is the evidence.
+    cloud = (os.environ.get('PXT_FORCE_LOCAL', '1') in ('', '0')
+             or 'makecode.com/compile/' in output)
+    missing = [] if cloud else _check_translation_units(output)
     if missing:
         if len(missing) == len(EXPECTED_CPP_FILES):
             what = ("zero 'Building CXX object' lines found in the "
@@ -1592,8 +1583,8 @@ def build_testrig():
 
 
 def flash(name, hex_path=HEX):
-    r = subprocess.run(['mbdeploy', 'deploy', name, '--hex', hex_path],
-                       cwd=ELITE)
+    r = subprocess.run(['uv', 'run', 'mbdeploy', 'deploy', name,
+                        '--hex', os.path.abspath(hex_path)], cwd=MBTOOLS)
     if r.returncode != 0:
         print('\nmbdeploy failed. The proven fallback is DAPLink mass '
               'storage: match the board UID in /Volumes/MICROBIT*/'
@@ -1676,6 +1667,9 @@ def main():
     a = ap.parse_args()
     for item in a.bake:
         key, _, value = item.partition('=')
+        if key == 'board':  # a name: --bake board=none builds the universal hex
+            BAKE_OVERRIDES[key] = value
+            continue
         try:
             BAKE_OVERRIDES[key] = float(value)
         except ValueError:

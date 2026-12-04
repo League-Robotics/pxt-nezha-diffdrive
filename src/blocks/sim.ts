@@ -507,10 +507,21 @@ namespace diffDrive {
     export function lineSensorGrey(channel: number): number { return -1 }
 
     /**
-     * Which board this firmware was built for: 1 Nezha, 2 Cutebot Pro.
+     * Which board this boot drives: 0 none, 1 Nezha, 2 Cutebot Pro.
      */
     //% shim=diffDrive::boardKind
     export function boardKind(): number { return 1 }
+
+    /** The board the build baked in: 0 none, 1 Nezha, 2 Cutebot Pro. */
+    //% shim=diffDrive::bakedBoardKind
+    export function bakedBoardKind(): number { return 0 }
+
+    /**
+     * Ask for this boot's board before the robot is first used. False
+     * when the board is unknown or already in use.
+     */
+    //% shim=diffDrive::requestBoard
+    export function requestBoard(kind: number): boolean { return false }
 
     /**
      * RETIRED (design S4.7/S8): no-ops kept for one

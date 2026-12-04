@@ -1,6 +1,6 @@
 // board_cutebot.cpp -- the Cutebot Pro half of the board-composition
-// seam (board.h), compiled only when DIFFDRIVE_BOARD selects
-// DIFFDRIVE_BOARD_CUTEBOT_PRO. Mirrors board_nezha.cpp's own shape
+// seam (board.h), in namespace diffDrive::cutebot; board_select.cpp
+// calls it when this boot's board is the Cutebot Pro. Mirrors board_nezha.cpp's own shape
 // exactly: the concrete two-port construction, the `configure motor`
 // wiring hooks, the diag-ordinal readback, and the fault-context
 // emergency-stop frame.
@@ -33,9 +33,7 @@
 // own thin one-line hooks into that computation -- see
 // tests/host/test_board_cutebot_source_pin.py for the source-level pin
 // that covers exactly that seam instead.
-#include "board.h"
-
-#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_CUTEBOT_PRO
+#include "board_impl.h"
 
 #include "cutebot_port.h"
 
@@ -44,6 +42,7 @@
 #endif
 
 namespace diffDrive {
+namespace cutebot {
 
 namespace {
 
@@ -142,9 +141,8 @@ int boardLineGrey(int channel) {
 // one write, with no dependency on any object, fiber, scheduler or
 // kernel state -- see nezha_port.cpp's own comment for why that
 // matters from a fault handler, and board_nezha.cpp's own definition
-// of the same extern "C" function for the Nezha frame this one
-// replaces when DIFFDRIVE_BOARD selects Cutebot instead.
-extern "C" void diffdrive_emergency_motor_stop() {
+// of the Nezha frame; board_select.cpp calls only the active board's.
+void emergencyMotorStop() {
   // Same frame shape as CutebotDevice::writeWheelFrame(), inlined so
   // this needs no instance: {0xFF, 0xF9, cmd, len, wheel=both, absL=0,
   // absR=0, dirbits=0}.
@@ -160,6 +158,6 @@ extern "C" void diffdrive_emergency_motor_stop() {
 
 #endif  // DIFFDRIVE_HOST_BUILD
 
+}  // namespace cutebot
 }  // namespace diffDrive
 
-#endif  // DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_CUTEBOT_PRO

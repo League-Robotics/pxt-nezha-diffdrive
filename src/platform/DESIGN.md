@@ -6,15 +6,22 @@ The hardware port implementations, plus the compile-time seam
 (sprint 040) that composes one board's set of them into `shims.cpp`'s
 `Rig` without `Rig` (or anything above it) knowing which board it got:
 
-- **Board composition** (`board.h` + `board_nezha.cpp` /
-  `board_cutebot.cpp`) — one literal, `DIFFDRIVE_BOARD`
-  (`DIFFDRIVE_BOARD_NEZHA` / `DIFFDRIVE_BOARD_CUTEBOT_PRO`, defaulting
-  to Nezha), selected by `tools/make_deploy.py`'s
-  `geometry.firmware_bake.board` bake key. Each `board_*.cpp` builds,
-  behind its own `#if`, that board's concrete `DiffDrive::Motor` pair,
-  the `configureMotor()`/`diagValue()` wiring and diag hooks, the
-  per-board `diffdrive_emergency_motor_stop()` fault-context frame, and
-  (sprint 040 ticket 004) the board's `WheelCommandTap`/onboard-mode
+- **Board composition** (`board.h` + `board_select.cpp` +
+  `board_nezha.cpp` / `board_cutebot.cpp`) — selected at RUNTIME, once
+  per boot. Every build carries both boards' drivers, each in its own
+  namespace (`diffDrive::nezha`, `diffDrive::cutebot`, declared in
+  `board_impl.h`); `board_select.cpp` forwards each `board.h` hook to
+  the active one. The board is the one stored in flash (`#board`,
+  `blocks/boardstore.ts`, set with the `_boardset` run command), else
+  the build's `DIFFDRIVE_BOARD` bake (`tools/make_deploy.py`'s
+  `geometry.firmware_bake.board`, `nezha` when absent), else none: the
+  universal hex constructs no motor driver, reports HELLO role
+  `NOBOARD`, and refuses wire motion with err 8 until a board is stored
+  and the robot reboots. The selection latches on first use (Rig binds
+  to the board's motors by reference). Each board supplies its
+  concrete `DiffDrive::Motor` pair, the `configureMotor()`/`diagValue()`
+  wiring and diag hooks, its fault-context emergency-stop frame, and
+  the board's `WheelCommandTap`/onboard-mode
   hooks — Nezha's are documented no-ops, since a `WheelCommandTap` and
   an onboard speed loop only mean something on a Cutebot. `board.h`
   itself is host-portable (reaches only `core/diffdrive.h`,

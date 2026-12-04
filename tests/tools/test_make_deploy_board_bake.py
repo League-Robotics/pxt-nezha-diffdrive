@@ -72,36 +72,34 @@ def test_tracked_default_matches_the_regex_site():
     assert len(make_deploy._BOARD_BAKE_RE.findall(text)) == 1
 
 
-def test_no_bake_block_at_all_is_a_pure_noop(tmp_path, monkeypatch):
-    """Absent `geometry.firmware_bake` entirely: board.h is never even
-    opened, let alone written."""
+def test_no_bake_block_at_all_bakes_nezha(tmp_path, monkeypatch):
+    """Absent `geometry.firmware_bake` entirely: a per-robot build bakes
+    Nezha, the board every fleet config without the key was built for
+    (the tracked default is no board -- the universal hex)."""
     deploy = _deploy(tmp_path)
     monkeypatch.setattr(make_deploy, "RADIO_ROBOT_LIB", str(_config(
         tmp_path, "gopiv", {})))
-    assert make_deploy._inject_board(str(deploy), "gopiv") == []
-    assert _read(deploy) == _BOARD_H
+    assert make_deploy._inject_board(str(deploy), "gopiv") == [("board", "nezha")]
+    assert "#define DIFFDRIVE_BOARD DIFFDRIVE_BOARD_NEZHA" in _read(deploy)
 
 
-def test_no_board_key_is_a_pure_noop(tmp_path, monkeypatch):
+def test_no_board_key_bakes_nezha(tmp_path, monkeypatch):
     """A robot with a `firmware_bake` block but no `board` key inside it
-    (e.g. tovez's real motors-only bake) leaves board.h untouched."""
+    (e.g. tovez's real bake) also bakes Nezha."""
     deploy = _deploy(tmp_path)
     monkeypatch.setattr(make_deploy, "RADIO_ROBOT_LIB", str(_config(
         tmp_path, "tovez", {"firmware_bake": {"trackwidth": 128.0}})))
-    assert make_deploy._inject_board(str(deploy), "tovez") == []
-    assert _read(deploy) == _BOARD_H
+    assert make_deploy._inject_board(str(deploy), "tovez") == [("board", "nezha")]
+    assert "#define DIFFDRIVE_BOARD DIFFDRIVE_BOARD_NEZHA" in _read(deploy)
 
 
 def test_explicit_nezha_still_reports_and_stays_byte_identical(tmp_path, monkeypatch):
-    """`"nezha"` is an EXPLICIT no-op: it still opens/re-writes the file
-    (so a broken regex site would still be caught) and still reports
-    back through the applied list, unlike the absent-key case above."""
+    """`"nezha"` bakes the Nezha literal and reports it."""
     deploy = _deploy(tmp_path)
     monkeypatch.setattr(make_deploy, "RADIO_ROBOT_LIB", str(_config(
         tmp_path, "gopiv", {"firmware_bake": {"board": "nezha"}})))
     applied = make_deploy._inject_board(str(deploy), "gopiv")
     assert applied == [("board", "nezha")]
-    assert _read(deploy) == _BOARD_H
     assert "#define DIFFDRIVE_BOARD DIFFDRIVE_BOARD_NEZHA" in _read(deploy)
 
 

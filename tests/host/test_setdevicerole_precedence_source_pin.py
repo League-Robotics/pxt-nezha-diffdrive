@@ -584,9 +584,10 @@ def test_constructor_seeds_from_named_constants():
     mode the ticket calls out)."""
     body = _constructor_body()
 
-    assert _CTOR_SEED_ROLE_RE.search(body), (
-        'Protocol::Protocol(): no \'snprintf(roleBuf_, sizeof(roleBuf_), '
-        f'"%s", kRole)\' seed line found:\n{body}'
+    # roleBuf_ starts empty: buildIdentity() falls back to the active
+    # board's role (board.h boardRoleName()) until setDeviceRole().
+    assert re.search(r"roleBuf_\[0\]\s*=\s*'\\0'\s*;", body), (
+        f"Protocol::Protocol(): roleBuf_ must start empty:\n{body}"
     )
     assert _CTOR_SEED_COMMON_NAME_RE.search(body), (
         'Protocol::Protocol(): no \'snprintf(commonNameBuf_, '
@@ -618,9 +619,11 @@ def test_build_identity_points_at_owned_buffers_not_constants():
     breaking every runtime setDeviceRole() call."""
     body = _build_identity_body()
 
-    assert re.search(r"identity\.role\s*=\s*roleBuf_\s*;", body), (
-        "Protocol::buildIdentity(): no 'identity.role = roleBuf_;' "
-        f"assignment found:\n{body}"
+    assert re.search(
+        r"identity\.role\s*=\s*roleBuf_\[0\]\s*!=\s*'\\0'\s*\?\s*roleBuf_"
+        r"\s*:\s*boardRoleName\(\)\s*;", body), (
+        "Protocol::buildIdentity(): identity.role must be roleBuf_ when "
+        f"set, else the board's role:\n{body}"
     )
     assert re.search(r"identity\.commonName\s*=\s*commonNameBuf_\s*;", body), (
         "Protocol::buildIdentity(): no 'identity.commonName = "
@@ -688,20 +691,11 @@ def test_send_banner_format_string_and_krolecommonname_defaults():
     of the identity fields would silently ignore every runtime
     setDeviceRole() call at emit time even if setDeviceRole() itself
     were correct."""
-    role_match = _K_ROLE_RE.search(_PROTOCOL_CPP_STRIPPED)
     common_name_match = _K_COMMON_NAME_RE.search(_PROTOCOL_CPP_STRIPPED)
-    assert role_match, (
-        "src/comms/protocol.cpp: no "
-        '\'constexpr const char* kRole = "...";\' declaration found.'
-    )
     assert common_name_match, (
         "src/comms/protocol.cpp: no "
         '\'constexpr const char* kCommonName = "...";\' declaration '
         "found."
-    )
-    assert role_match.group(1) == "NEZHA2", (
-        f"kRole is {role_match.group(1)!r}, expected 'NEZHA2' -- the "
-        "HELLO banner's default role value."
     )
     assert common_name_match.group(1) == "robot", (
         f"kCommonName is {common_name_match.group(1)!r}, expected "

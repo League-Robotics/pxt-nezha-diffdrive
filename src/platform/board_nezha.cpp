@@ -1,6 +1,6 @@
 // board_nezha.cpp -- the Nezha half of the board-composition seam
-// (board.h), compiled only when DIFFDRIVE_BOARD selects
-// DIFFDRIVE_BOARD_NEZHA (the default -- see board.h). Owns exactly the
+// (board.h), in namespace diffDrive::nezha; board_select.cpp calls it
+// when this boot's board is Nezha. Owns exactly the
 // things that leak the Nezha board above the DiffDrive::Motor port:
 // the concrete two-port construction that used to be inline in
 // shims.cpp's Rig (see NezhaBoard below for the exact, unmoved lines),
@@ -30,9 +30,7 @@
 // own thin one-line hooks into that computation -- see
 // tests/host/test_board_seam_source_pin.py for the source-level pin
 // that covers exactly that seam instead.
-#include "board.h"
-
-#if DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_NEZHA
+#include "board_impl.h"
 
 #include "nezha_port.h"
 
@@ -41,6 +39,7 @@
 #endif
 
 namespace diffDrive {
+namespace nezha {
 
 namespace {
 
@@ -127,8 +126,8 @@ int boardLineGrey(int) { return -1; }
 // ---- fault-context emergency stop -----------------------------------
 //
 // Moved verbatim from nezha_port.cpp: the same bytes at the same
-// address would land on a different board's MCU, so which board's
-// definition gets linked in is now decided by DIFFDRIVE_BOARD.
+// address would land on a different board's MCU, so board_select.cpp's
+// diffdrive_emergency_motor_stop() calls only the active board's.
 // nezha_port.cpp's fault handlers (diffdriveFaultReport(),
 // HardFault_Handler, ...) are board-generic ARM/CODAL plumbing and
 // stay there, calling this function through the same `extern "C"`
@@ -143,7 +142,7 @@ int boardLineGrey(int) { return -1; }
 // nezha_port.cpp's own (unmoved) comment on why a plain reboot is not
 // sufficient on its own, and vfp_guard.h's discipline this call
 // deliberately does NOT need (it never yields).
-extern "C" void diffdrive_emergency_motor_stop() {
+void emergencyMotorStop() {
   // Same frame shape as NezhaMotorPort::writeFrame(), inlined so this
   // needs no instance: {0xFF, 0xF9, port, arg, reg, val, 0xF5, 0x00}.
   for (uint8_t port = 1; port <= 4; ++port) {
@@ -160,6 +159,6 @@ extern "C" void diffdrive_emergency_motor_stop() {
 
 #endif  // DIFFDRIVE_HOST_BUILD
 
+}  // namespace nezha
 }  // namespace diffDrive
 
-#endif  // DIFFDRIVE_BOARD == DIFFDRIVE_BOARD_NEZHA

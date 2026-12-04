@@ -1,23 +1,26 @@
-// board.h -- the compile-time board-composition seam.
+// board.h -- the board-composition seam, selected at RUNTIME.
 //
-// One literal, DIFFDRIVE_BOARD, decides which physical board this
-// build composes against -- selected once, at compile time, the same
-// way kChannel/kProfile/firmware_bake.motors already are
-// (tools/make_deploy.py's own comment on this seam explains why a
-// compile-time bake beats runtime 0x10 autodetection: two open issues
-// on first-I2C-command wedges, and this fleet's identity-comes-from-
-// something-baked rule). Absent a `geometry.firmware_bake.board` key
-// (every fleet robot today), it defaults to Nezha, so an existing
-// build is unaffected by this file's mere existence.
+// One firmware image carries both board drivers (board_nezha.cpp,
+// board_cutebot.cpp); which one drives the robot is decided once per
+// boot, the first time anything asks for the board (shims.cpp's
+// ensure() constructing Rig). Until then selectBoard() may change the
+// request; after it, the selection is latched for the life of the
+// process, because Rig binds to that board's motor pair by reference.
 //
-// This header is deliberately host-portable: the macro literal and the
-// declarations below reach nothing but core/diffdrive.h (the Motor
-// interface) and core/motor_wiring.h (the pure wiring decision), both
-// already host-compiled. The TARGET-bound half of each board's own
-// composition -- constructing real ports, writing the fault-context
-// emergency-stop frame over real I2C -- lives in board_nezha.cpp /
-// board_cutebot.cpp, not here; see those files' own header comments
-// for which parts of THEM reach pxt.h.
+// Where the request comes from, highest first:
+//   1. the board stored in flash (`#board`, blocks/boardstore.ts),
+//      applied by the extension's own top-level code before any user
+//      code runs;
+//   2. the build's bake: DIFFDRIVE_BOARD, rewritten by
+//      tools/make_deploy.py from geometry.firmware_bake.board;
+//   3. neither: DIFFDRIVE_BOARD_NONE. No motor driver is constructed,
+//      no I2C frame reaches a motor board, and every wire motion verb is
+//      refused with ERR_NOT_CONFIGURED (err 8) until a board is stored
+//      (`_boardset`) and the robot reboots.
+//
+// Until 2026-12 this was a compile-time literal with an #if around
+// each board file, and the fleet's generic hex was a Nezha build that
+// silently stalled every move on a Cutebot Pro.
 #pragma once
 
 #include "../core/diffdrive.h"
@@ -25,14 +28,33 @@
 #include "../core/position_motor.h"
 #include "../motion/wheel_command_tap.h"
 
+#define DIFFDRIVE_BOARD_NONE 0
 #define DIFFDRIVE_BOARD_NEZHA 1
 #define DIFFDRIVE_BOARD_CUTEBOT_PRO 2
 
+// The build's default board; make_deploy.py rewrites this one line.
 #ifndef DIFFDRIVE_BOARD
-#define DIFFDRIVE_BOARD DIFFDRIVE_BOARD_NEZHA
+#define DIFFDRIVE_BOARD DIFFDRIVE_BOARD_NONE
 #endif
 
 namespace diffDrive {
+
+// ---- runtime selection (board_select.cpp) -------------------------------
+
+// Asks for `kind` (a DIFFDRIVE_BOARD_* value) as this boot's board.
+// False when `kind` is not a known board or the selection has already
+// latched; the request then changes nothing.
+bool selectBoard(int kind);
+
+// This boot's board, latching the selection on first call.
+int activeBoard();
+
+// True once a real board (not NONE) is active. Wire motion verbs refuse
+// with ERR_NOT_CONFIGURED while this is false.
+bool boardSelected();
+
+// The board the build baked (DIFFDRIVE_BOARD), whatever was selected.
+int bakedBoard();
 
 // The composed board's motor pair. Owned by the board's own singleton
 // (board_nezha.cpp's NezhaBoard, board_cutebot.cpp's own equivalent),
@@ -76,13 +98,9 @@ void boardConfigureWiring(int side, uint8_t port, int8_t sign);
 // nezhaBoardDiagValue() so it is provable without a live board.
 int boardDiagValue(int ordinal);
 
-// The role string HELLO's banner reports (comms/protocol.cpp's kRole)
-// -- distinct from kDrivetrain, which never varies by board. Not a
-// runtime hook like the three above: protocol.cpp selects the literal
-// directly via `#if DIFFDRIVE_BOARD == ...`, so kRole stays the plain
-// `constexpr const char*` its existing runtime-override mechanism
-// already seeds roleBuf_ from -- this header only carries the macro
-// that selection is made against.
+// The role string HELLO's banner reports for the active board
+// (comms/protocol.cpp): "NEZHA2", "CUTEBOTPRO", or "NOBOARD".
+const char* boardRoleName();
 
 // The optional WheelCommandTap this board installs on MotionEngine --
 // shims.cpp's ensure() calls this once, right after constructing Rig,

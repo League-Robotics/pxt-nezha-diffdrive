@@ -279,6 +279,40 @@ namespace diffDrive {
         reportRadioAddress()
     }
 
+    /** Report the board in use, where it came from, and the stored one. */
+    function reportBoard(): void {
+        const stored = storedBoard()
+        const want = stored != 0 ? stored : bakedBoardKind()
+        report("boardstore.values")
+            .str("board", boardName(boardKind()))
+            .str("src", boardSource())
+            .str("stored", boardName(stored))
+            .str("baked", boardName(bakedBoardKind()))
+            .num("reboot", want != boardKind() ? 1 : 0, 0)
+            .send()
+        flushReports()
+    }
+
+    // A stored board takes effect at the next reset: the motors are
+    // already bound to this boot's board.
+    function saveBoard(): void {
+        const kind = runArgCount() == 1 ? boardFromText(runArgText(0)) : 0
+        if (kind == 0) {
+            report("boardstore.fail").str("why", "expected nezha or cutebot-pro").send()
+            flushReports()
+            return
+        }
+        writeStoredBoard(kind)
+        reportBoard()
+    }
+
+    function boardBootLine(): string {
+        const kind = boardKind()
+        if (kind == 0)
+            return "boot board none: motion refused until _boardset nezha|cutebot-pro and _reboot"
+        return "boot board " + boardName(kind) + " " + boardSource()
+    }
+
     /**
      * Bring a fleet robot up: the radio link and WiFi on the addresses
      * this micro:bit's name derives, unless the program has already set
@@ -286,7 +320,8 @@ namespace diffDrive {
      * calibration stored in flash, and the console's own run commands
      * (`_calshow`, `_calclear`, `_calsave`, `_calscale`, `_calports`,
      * `_netshow`, `_netset`, `_netclear`, `_radioshow`, `_radioset`,
-     * `_radioclear`, `_reboot`). The leading `_`
+     * `_radioclear`, `_boardshow`, `_boardset`, `_boardclear`,
+     * `_reboot`). The leading `_`
      * marks a command the console drives itself; the console keeps
      * those out of the student's function list. Call it once, after any setTrackWidth() or
      * setWheelCalibration() the stored calibration should override.
@@ -357,6 +392,15 @@ namespace diffDrive {
             reportRadioAddress()
         })
         runSignature("_radioclear", "()")
+        onRun("_boardshow", function (arg: number) { reportBoard() })
+        runSignature("_boardshow", "()")
+        onRun("_boardset", function (arg: number) { saveBoard() })
+        runSignature("_boardset", "(board:string=nezha)")
+        onRun("_boardclear", function (arg: number) {
+            removeStoredBoard()
+            reportBoard()
+        })
+        runSignature("_boardclear", "()")
         onRun("_reboot", function (arg: number) { reboot() })
         runSignature("_reboot", "()")
 
@@ -365,6 +409,7 @@ namespace diffDrive {
                 + " " + radioSource
             : "boot radio off: " + name + " has no derived address")
         emitLine(storedCalibrationLine())
+        emitLine(boardBootLine())
         const net = wifiAddressInUse()
         emitLine("boot net " + dotted(net.length == 4 ? net : wifiAddressForName(name))
             + (storedWifiAddress().length == 4 ? " stored" : " default"))

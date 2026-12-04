@@ -68,17 +68,15 @@ def test_scratch_copy_carries_both_new_files(tmp_path, monkeypatch):
     assert (deploy / "src" / "platform" / "board_nezha.cpp").is_file()
 
 
-def test_no_board_key_leaves_board_h_at_the_nezha_default(tmp_path, monkeypatch):
-    """No injector exists for `geometry.firmware_bake.board` yet (that
-    is ticket 005's job) -- so for EVERY fleet robot today, board.h in
-    the scratch copy must be byte-identical to the checked-in source,
-    still defaulting DIFFDRIVE_BOARD to Nezha."""
+def test_scratch_sync_leaves_board_h_at_the_universal_default(tmp_path, monkeypatch):
+    """Syncing the scratch copy alone does not bake a board: board.h is
+    byte-identical to the checked-in source, defaulting to no board."""
     deploy = tmp_path / "deploy"
     make_deploy._sync_scratch(str(deploy), "test.ts")
     scratch_board_h = (deploy / "src" / "platform" / "board.h").read_text()
     tracked_board_h = (_REPO_ROOT / "src" / "platform" / "board.h").read_text()
     assert scratch_board_h == tracked_board_h
-    assert "#define DIFFDRIVE_BOARD DIFFDRIVE_BOARD_NEZHA" in scratch_board_h
+    assert "#define DIFFDRIVE_BOARD DIFFDRIVE_BOARD_NONE" in scratch_board_h
 
 
 def test_no_motors_block_leaves_board_nezha_cpp_at_the_tracked_default(

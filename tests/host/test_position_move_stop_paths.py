@@ -159,7 +159,7 @@ def _strip(text):
 
 def test_fault_frame_covers_ports_one_to_four():
     src = _strip((ROOT / "src/platform/board_nezha.cpp").read_text())
-    body = src.split("diffdrive_emergency_motor_stop() {", 1)[1]
+    body = src.split("void emergencyMotorStop() {", 1)[1]
     assert re.search(r"port\s*=\s*1\s*;\s*port\s*<=\s*4", body)
     assert not re.search(r"port\s*<=\s*2", body)
 
