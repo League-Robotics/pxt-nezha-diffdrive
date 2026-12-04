@@ -9,6 +9,7 @@ import argparse
 import json
 
 import numpy as np
+from aprilcam.client.discovery import Discovery
 
 from devlink import Cam, movex, open_serial, still_pose
 
@@ -17,9 +18,10 @@ ap.add_argument('--robot', default='vevov')
 ap.add_argument('--tag', type=int, default=53)
 ap.add_argument('--turns', default='180,180,-180,-180,90,90,90,90,-90,-90,-90,-90')
 ap.add_argument('--log', default=None)
+ap.add_argument('--daemon', default=None, help='aprilcam host, e.g. donald.home')
 a = ap.parse_args()
 
-cam = Cam(tag=a.tag).start()
+cam = Cam(tag=a.tag, client=Discovery().connect(a.daemon) if a.daemon else None)
 link = open_serial(a.robot)
 poses = [still_pose(cam, 3)]
 print(f'start ({poses[0][0]:.2f},{poses[0][1]:.2f}) hdg {poses[0][2]:.1f}')

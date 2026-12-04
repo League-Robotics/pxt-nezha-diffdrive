@@ -9,18 +9,19 @@ Driving off the playfield is a **failure**, not a synonym for driving.
 
 ## Room lights — turn them on yourself
 
-A **Shelly Plus 1 at `192.168.1.122`**, no auth. **They turn off on
-their own.** When tags vanish, suspect the lights FIRST — a dark field
-looks exactly like a broken camera or a lost robot.
+A **Shelly Plus 1, `garage_lights.home` (192.168.6.122)**, no auth.
+Turning them on is pre-authorised. When tags vanish, suspect the lights
+FIRST — a dark field looks exactly like a broken camera or a lost robot.
 
 ```bash
-curl -s "http://192.168.1.122/rpc/Switch.GetStatus?id=0"    # "output" is the lights
-curl -s "http://192.168.1.122/rpc/Switch.Set?id=0&on=true"  # ON
+curl -s "http://garage_lights.home/rpc/Switch.GetStatus?id=0"    # "output" is the relay
+curl -s "http://garage_lights.home/rpc/Switch.Set?id=0&on=true"  # ON
 ```
 
-Check `output: true` BEFORE arming a run. Prefer leaving them **on**;
-only turn them off when explicitly asked. `was_on` in the Set reply is
-not fully trustworthy — confirm with `GetStatus`.
+They stay on until the PIR on the relay's input flips them off; no keeper
+loop. On a dark frame, set ON once and re-capture. `output: true` does not
+prove a lit room; a camera frame does. Full instructions, including what to
+do if the Shelly doesn't answer: http://robot-garage.home/garage-lights
 
 ## Field limits and the mandatory pre-flight path check
 
