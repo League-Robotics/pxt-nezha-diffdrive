@@ -176,3 +176,25 @@ def test_a_robot_turned_by_hand_pivots_from_where_it_points(lib):
         assert abs(turned - 90.0) < LANDING     # not 45: the old frame is dropped
     finally:
         rig.close()
+
+
+# ---------------------------------------------------------------------------
+# No speed ceiling by default (2026-12-04): a held drive gets the speed it
+# asks for, up to what the motors deliver.
+# ---------------------------------------------------------------------------
+
+
+def test_held_drive_is_not_capped_at_250(lib):
+    rig, p = _rig(lib, GYRO_ONLY)
+    try:
+        lib.peSetLimits(rig.h, p["accel"], p["decel"], 0.0, p["omega_max"])  # v_max 0 = none
+        lib.peWheelsV.argtypes = [ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_uint32]
+        x0 = lib.peTruthX(rig.h)
+        lib.peRunTicks.argtypes = [ctypes.c_void_p, ctypes.c_float, ctypes.c_uint32, ctypes.c_uint32]
+        lib.peWheelsV(rig.h, 600.0, 600.0, 6000)
+        lib.peRunTicks(rig.h, _FULL_DUTY_VELOCITY, _PERIOD_MS, 6000 // _PERIOD_MS)
+        travelled = lib.peTruthX(rig.h) - x0
+        # Capped at 250 mm/s, 6 s covers well under 1500 mm.
+        assert travelled > 2000.0
+    finally:
+        rig.close()

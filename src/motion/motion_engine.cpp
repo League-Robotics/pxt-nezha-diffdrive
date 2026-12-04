@@ -10,6 +10,9 @@ namespace {
 // A robot more than this off its intended heading was moved by hand (or a
 // move failed): turn and drive from where it really points.
 constexpr float kIntendedTrust = 0.35f;  // [rad] ~20 deg
+// The top of the `cruise == 0` distance-aware default when no v_max
+// ceiling is set: the fleet's long-standing 250 mm/s.
+constexpr float kDefaultCruiseCeiling = 250.0f;  // [mm/s]
 }  // namespace
 
 namespace {
@@ -39,7 +42,10 @@ uint32_t MotionEngine::now() const {
 float MotionEngine::defaultCruiseForDistance(float distance) const {
   const float d = distance > 0.0f ? distance : 0.0f;  // no NaN from sqrt
   const float vAllow = std::sqrt(limits_.decel * d);
-  return vAllow < limits_.vMax ? vAllow : limits_.vMax;
+  // The `cruise == 0` default is a choice, not a limit: it keeps the
+  // 250 mm/s top the fleet always had unless a v_max ceiling is set.
+  const float ceiling = limits_.vMax > 0.0f ? limits_.vMax : kDefaultCruiseCeiling;
+  return vAllow < ceiling ? vAllow : ceiling;
 }
 
 float MotionEngine::dominantAxisTravel(float distance,
@@ -567,7 +573,7 @@ bool MotionEngine::service() {
     const AxisLimits al = axisLimits(seg_);
     float target = seg_.cruise;
     if (al.cap < target) target = al.cap;
-    if (limits_.vMax < target) target = limits_.vMax;
+    if (limits_.vCeiling() < target) target = limits_.vCeiling();
 
     // The kernel's last-measured speed on THIS segment's dominant axis,
     // scaled into the dominant WHEEL's frame like `remain` above, since
@@ -701,7 +707,7 @@ bool MotionEngine::service() {
   // remain < 0: no displacement bound, and no dominant axis worth measuring
   // against a slewing target.
   const VelocityShaper::Step step = shaper_.advance(
-      hold_.dominant, -1.0f, 0.0f, limits_.vMax, dt, limits_, -1.0f);
+      hold_.dominant, -1.0f, 0.0f, limits_.vCeiling(), dt, limits_, -1.0f);
   const float scale = hold_.dominant > 0.0f ? (step.vCmd / hold_.dominant)
                                             : 0.0f;
   const float velocity = hold_.v * scale;
@@ -1009,7 +1015,7 @@ bool MotionEngine::beginPositionMove(float distance, float rotation,
   // The dominant wheel runs at the capped cruise; the other at its
   // share of that, so both finish together.
   float target = cruise;  // [mm/s]
-  if (limits_.vMax < target) target = limits_.vMax;
+  if (limits_.vCeiling() < target) target = limits_.vCeiling();
   if (distTarget == 0.0f && limits_.omegaMax > 0.0f) {
     const float cap = limits_.omegaMaxAsWheelSpeed(effectiveTrackWidth());
     if (cap < target) target = cap;

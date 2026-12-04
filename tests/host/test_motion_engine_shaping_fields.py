@@ -126,7 +126,7 @@ def test_defaults_are_the_fleet_bake_and_no_field_selects_legacy_mode(
         assert lim.accel() == pytest.approx(200.0)
         assert lim.decel() == pytest.approx(200.0)
         assert lim.jerk() == pytest.approx(0.0)       # 0 = no jerk rounding
-        assert lim.v_max() == pytest.approx(250.0)
+        assert lim.v_max() == pytest.approx(0.0)  # no ceiling (2026-12-04)
         assert lim.omega_max() == pytest.approx(0.0)  # 0 = no cap
         assert lim.v_floor() == pytest.approx(70.0)
         assert lim.omega_floor() == pytest.approx(20.0)
@@ -158,14 +158,14 @@ def test_set_decel_rejects_non_positive(motion_lib):
         assert lim.decel() == pytest.approx(700.0)  # unchanged
 
 
-def test_set_v_max_rejects_non_positive(motion_lib):
+def test_set_v_max_accepts_zero_as_no_ceiling_rejects_negative(motion_lib):
     with Limits(motion_lib) as lim:
         lim.set_v_max(300.0)
         assert lim.v_max() == pytest.approx(300.0)
-        lim.set_v_max(0.0)
-        assert lim.v_max() == pytest.approx(300.0)  # unchanged
         lim.set_v_max(-50.0)
         assert lim.v_max() == pytest.approx(300.0)  # unchanged
+        lim.set_v_max(0.0)
+        assert lim.v_max() == pytest.approx(0.0)  # no ceiling
 
 
 def test_set_jerk_accepts_zero_rejects_negative(motion_lib):

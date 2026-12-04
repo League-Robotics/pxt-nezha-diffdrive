@@ -557,7 +557,7 @@ class MLimits:
 
 
 @pytest.mark.parametrize("field,default", [
-    ("Accel", 200.0), ("Decel", 200.0), ("Jerk", 0.0), ("VMax", 250.0),
+    ("Accel", 200.0), ("Decel", 200.0), ("Jerk", 0.0), ("VMax", 0.0),
     ("OmegaMax", 0.0), ("VFloor", 70.0), ("OmegaFloor", 20.0),
     ("Lag", 0.0), ("StopDistance", 0.0), ("ArriveDist", 1.0),
     ("ArriveYaw", 0.3),
@@ -570,7 +570,7 @@ def test_defaults_match_design_s4_1(lib, field, default):
 
 
 @pytest.mark.parametrize("field,requires_strictly_positive", [
-    ("Accel", True), ("Decel", True), ("Jerk", False), ("VMax", True),
+    ("Accel", True), ("Decel", True), ("Jerk", False), ("VMax", False),
     ("OmegaMax", False), ("VFloor", False), ("OmegaFloor", False),
     ("Lag", False), ("StopDistance", False), ("ArriveDist", True),
     ("ArriveYaw", True),

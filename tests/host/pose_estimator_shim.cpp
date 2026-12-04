@@ -292,16 +292,20 @@ void peMoveX(void* handle, float distance, float rotation, float cruise,
   h->engine.moveX(distance, rotation, cruise, timeoutMs);
 }
 
+void peWheelsV(void* handle, float left, float right, uint32_t durationMs) {
+  as(handle)->engine.wheelsV(left, right, durationMs);
+}
+
 // Plays the engine against the true robot until its move ends: wheel
 // duty becomes wheel speed, which peDrive() integrates into truth, the
 // encoders and the estimator. Returns the ticks run; equal to maxTicks
 // means the move never ended.
-uint32_t peRunMove(void* handle, float fullDutyVelocity, uint32_t periodMs,
-                   uint32_t maxTicks) {
+static uint32_t runTicks(void* handle, float fullDutyVelocity, uint32_t periodMs,
+                         uint32_t maxTicks, bool untilIdle) {
   Handle* h = as(handle);
   const float dt = static_cast<float>(periodMs) / 1000.0f;
   uint32_t ticks = 0;
-  for (; ticks < maxTicks && h->engine.isMoveActive(); ++ticks) {
+  for (; ticks < maxTicks && (!untilIdle || h->engine.isMoveActive()); ++ticks) {
     (h->engine.isLegLive() ? h->legLiveTicks : h->legDeadTicks)++;
     const float cpm = h->engine.countsPerMm();
     const float speedLeft = h->left.appliedDuty() * fullDutyVelocity / cpm;
@@ -316,6 +320,18 @@ uint32_t peRunMove(void* handle, float fullDutyVelocity, uint32_t periodMs,
     h->engine.service();
   }
   return ticks;
+}
+
+uint32_t peRunMove(void* handle, float fullDutyVelocity, uint32_t periodMs,
+                   uint32_t maxTicks) {
+  return runTicks(handle, fullDutyVelocity, periodMs, maxTicks, true);
+}
+
+// The same play for a fixed number of ticks, whatever is (or is not) active:
+// a WHEELS_V hold is not a "move".
+void peRunTicks(void* handle, float fullDutyVelocity, uint32_t periodMs,
+                uint32_t ticks) {
+  runTicks(handle, fullDutyVelocity, periodMs, ticks, false);
 }
 
 void peSetOmegaFloor(void* handle, float floor) {  // [deg/s]

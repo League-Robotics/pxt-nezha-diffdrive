@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 
 namespace diffDrive {
 
@@ -10,7 +11,7 @@ struct MotionLimits {
   float accel = 200.0f;       // [mm/s^2] dominant-wheel accel ceiling
   float decel = 200.0f;       // [mm/s^2] dominant-wheel decel ceiling
   float jerk = 0.0f;          // [mm/s^3] 0 = no jerk rounding
-  float vMax = 250.0f;        // [mm/s] dominant-wheel cruise ceiling
+  float vMax = 0.0f;          // [mm/s] dominant-wheel cruise ceiling; 0 = none
   float omegaMax = 0.0f;      // [deg/s] pure-turn rate ceiling; 0 = none
   float vFloor = 70.0f;       // [mm/s] below this the drivetrain does not move
   float omegaFloor = 20.0f;   // [deg/s] the same floor, for a pure turn
@@ -31,7 +32,14 @@ struct MotionLimits {
     if (v >= 0.0f) jerk = v;
   }
   void setVMax(float v) {
-    if (v > 0.0f) vMax = v;
+    if (v >= 0.0f) vMax = v;
+  }
+
+  // The ceiling an explicit speed is held to: vMax, or none when it is 0.
+  // A commanded speed beyond what the motors deliver simply runs at full
+  // duty.
+  float vCeiling() const {
+    return vMax > 0.0f ? vMax : std::numeric_limits<float>::infinity();
   }
   void setOmegaMax(float v) {
     if (v >= 0.0f) omegaMax = v;
