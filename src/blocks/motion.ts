@@ -145,7 +145,7 @@ enum MotorDirection {
     Reversed = -1
 }
 
-//% color=#0f9c5a icon="" block="Nezbot"
+//% color=#0f9c5a icon="" block="Robot"
 //% groups='["Move", "Drive", "Wheels", "GoTo", "Moving?", "Stop", "Pose", "World", "Robot", "Track and wheels", "Motors", "Speeds and tolerances", "Radio and WiFi", "Remote", "Debug"]'
 //% subcategories='["Pose", "Setup", "Extra"]'
 namespace diffDrive {
