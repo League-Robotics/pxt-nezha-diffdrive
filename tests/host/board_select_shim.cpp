@@ -1,6 +1,7 @@
 // board_select_shim.cpp -- host harness for platform/board_select.cpp:
 // two stub boards that answer distinct values, so a test can see which
 // one the runtime selection dispatched to.
+#include "platform/board_detect.h"
 #include "platform/board_impl.h"
 
 namespace diffDrive {
@@ -49,6 +50,14 @@ StubMotor gMotor{true};
   void emergencyMotorStop() {}                                             \
   }
 
+// What the motor board answers, and how often it was asked.
+int gFound = kMotorBoardUnknown;
+int gProbes = 0;
+int probeMotorBoard(int) {
+  ++gProbes;
+  return gFound;
+}
+
 STUB_BOARD(nezha, 111)
 STUB_BOARD(cutebot, 222)
 
@@ -56,6 +65,9 @@ STUB_BOARD(cutebot, 222)
 
 extern "C" {
 int bsSelect(int kind) { return diffDrive::selectBoard(kind) ? 1 : 0; }
+void bsSetFound(int found) { diffDrive::gFound = found; }
+int bsProbes() { return diffDrive::gProbes; }
+int bsDetected() { return diffDrive::boardDetected() ? 1 : 0; }
 int bsActive() { return diffDrive::activeBoard(); }
 int bsSelected() { return diffDrive::boardSelected() ? 1 : 0; }
 int bsDiag() { return diffDrive::boardDiagValue(0); }

@@ -8,7 +8,8 @@
 //
 // This file is PXT-BOUND by construction and is listed as such in
 // tests/DESIGN.md -- it exists precisely so that nothing else has to
-// be. It has no logic to test: every line is a forward to `uBit.i2c`.
+// be. It has no logic to test: every line is a forward to `uBit.i2c`,
+// or (defaultI2CBusFree()) a read of the pins under it.
 //
 // The V1/V2 split is CODAL's, not ours: codal-microbit-v2 takes
 // `uint8_t*`, classic DAL (V1) takes `char*`. `MICROBIT_CODAL` is the
@@ -53,6 +54,17 @@ I2CBus& defaultI2CBus() {
   // `i2c_bus.h`'s own comment on why this is a function.
   static MicroBitI2CBus bus;
   return bus;
+}
+
+bool defaultI2CBusFree() {
+#if MICROBIT_CODAL && defined(NRF_P1)
+  // The port registers: Pin::getDigitalValue() would take the pins from I2C.
+  const bool scl = (NRF_P0->IN >> 26) & 1u;  // P19 = P0.26
+  const bool sda = (NRF_P1->IN >> 0) & 1u;   // P20 = P1.00
+  return scl && sda;
+#else
+  return true;
+#endif
 }
 
 }  // namespace diffDrive

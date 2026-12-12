@@ -7,16 +7,18 @@
 // request; after it, the selection is latched for the life of the
 // process, because Rig binds to that board's motor pair by reference.
 //
-// Where the request comes from, highest first:
-//   1. the board stored in flash (`#board`, blocks/boardstore.ts),
-//      applied by the extension's own top-level code before any user
-//      code runs;
-//   2. the build's bake: DIFFDRIVE_BOARD, rewritten by
-//      tools/make_deploy.py from geometry.firmware_bake.board;
-//   3. neither: DIFFDRIVE_BOARD_NONE. No motor driver is constructed,
-//      no I2C frame reaches a motor board, and every wire motion verb is
-//      refused with ERR_NOT_CONFIGURED (err 8) until a board is stored
-//      (`_boardset`) and the robot reboots.
+// How the board is decided, highest first:
+//   1. the motor board's own answer (board_detect.h). It outranks any
+//      setting because a setting travels with the micro:bit when it is
+//      moved to another chassis, and then is wrong;
+//   2. if a motor board is there but gives no version: the board stored
+//      in flash (`#board`, blocks/boardstore.ts, set with `_boardset`),
+//      else the build's bake (DIFFDRIVE_BOARD, rewritten by
+//      tools/make_deploy.py from geometry.firmware_bake.board);
+//   3. no motor board (chassis switched off, or none): NONE. No motor
+//      driver is constructed and every wire motion verb is refused with
+//      ERR_NOT_CONFIGURED (err 8). Protocol keeps looking and restarts
+//      the micro:bit when one is switched on.
 //
 // Until 2026-12 this was a compile-time literal with an #if around
 // each board file, and the fleet's generic hex was a Nezha build that
@@ -41,13 +43,18 @@ namespace diffDrive {
 
 // ---- runtime selection (board_select.cpp) -------------------------------
 
-// Asks for `kind` (a DIFFDRIVE_BOARD_* value) as this boot's board.
-// False when `kind` is not a known board or the selection has already
+// Asks for `kind` (a DIFFDRIVE_BOARD_* value) as the board to assume when
+// the motor board does not identify itself. False when `kind` is not a known board or the selection has already
 // latched; the request then changes nothing.
 bool selectBoard(int kind);
 
-// This boot's board, latching the selection on first call.
+// This boot's board. The first call asks the motor board (~15 ms, up to
+// ~200 ms when none answers) and latches the result.
 int activeBoard();
+
+// True when the motor board identified itself, rather than the board
+// coming from a setting.
+bool boardDetected();
 
 // True once a real board (not NONE) is active. Wire motion verbs refuse
 // with ERR_NOT_CONFIGURED while this is false.
@@ -99,7 +106,7 @@ void boardConfigureWiring(int side, uint8_t port, int8_t sign);
 int boardDiagValue(int ordinal);
 
 // The role string HELLO's banner reports for the active board
-// (comms/protocol.cpp): "NEZHA2", "CUTEBOTPRO", or "NOBOARD".
+// (comms/protocol.cpp): "NEZHA2", "CUTEBOTPRO", or "NOBOT".
 const char* boardRoleName();
 
 // The optional WheelCommandTap this board installs on MotionEngine --

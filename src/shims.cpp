@@ -2195,6 +2195,10 @@ int lineSensorGrey(int channel) {
 //%
 int boardKind() { return activeBoard(); }
 
+// Whether the motor board identified itself (platform/board_detect.h).
+//%
+bool boardKindDetected() { return boardDetected(); }
+
 // The board the build baked in (make_deploy), 0 when none.
 //%
 int bakedBoardKind() { return bakedBoard(); }

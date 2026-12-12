@@ -512,6 +512,10 @@ namespace diffDrive {
     //% shim=diffDrive::boardKind
     export function boardKind(): number { return 1 }
 
+    /** Whether the motor board said which board it is. */
+    //% shim=diffDrive::boardKindDetected
+    export function boardKindDetected(): boolean { return true }
+
     /** The board the build baked in: 0 none, 1 Nezha, 2 Cutebot Pro. */
     //% shim=diffDrive::bakedBoardKind
     export function bakedBoardKind(): number { return 0 }

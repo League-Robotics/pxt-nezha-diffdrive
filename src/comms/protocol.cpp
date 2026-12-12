@@ -3,6 +3,7 @@
 
 #include "../core/fiber_identity.h"
 #include "../platform/board.h"
+#include "../platform/board_detect.h"
 #include "../platform/vfp_guard.h"
 #include "reply_backpressure.h"
 #include "wifi_address.h"
@@ -106,7 +107,7 @@ constexpr const char* kVersion = "1.20261115.2";  // baked by config/hooks/versi
 // regex matches only the exact name `kProfile`.
 //
 // The banner's ROLE is the active board's (board.h boardRoleName():
-// "NEZHA2", "CUTEBOTPRO", "NOBOARD"), read when the banner is built
+// "NEZHA2", "CUTEBOTPRO", "NOBOT"), read when the banner is built
 // rather than at construction, so it reflects the board selected at
 // boot; setDeviceRole() still overrides it.
 constexpr const char* kCommonName = "robot";
@@ -516,6 +517,19 @@ void Protocol::emitWifiDebug() {
            static_cast<unsigned>(wifiCredsTruncated_),
            joinBuf, haspwField ? 1u : 0u, ssidField);
   emitLine(wifiDbgBuf_);
+}
+
+void Protocol::serviceBoard() {
+  const uint32_t now = clockNow();
+  if (now - lastBoardCheck_ < kBoardCheckPeriod) return;
+  lastBoardCheck_ = now;
+  if (boardSelected() || !motorBoardAppeared()) return;
+  // The kernel binds to its motors once per boot, so a restart is how
+  // the board that was just switched on gets used.
+  static const char kLine[] = "DBG:bot found, restarting";
+  emitLineNow(kLine, sizeof(kLine) - 1);
+  vfpSafeSleep(50);  // [ms] let the line out
+  microbit_reset();
 }
 
 void Protocol::serviceWifi() {
@@ -963,6 +977,8 @@ void Protocol::serviceOnce() {
   // UARTE1 until enableWifi() -- see serviceWifi() for what one pass
   // does.
   if (wifiEnabled_) serviceWifi();
+
+  serviceBoard();
 
   // The reliability layer's per-line ack/nack (WireHandler::dispatch(),
   // wire_handler.cpp) is the ENTIRE reliability plane, full stop: it

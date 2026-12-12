@@ -38,7 +38,7 @@ def test_no_board_by_default(tmp_path_factory):
     lib = _build(tmp_path_factory, "none")
     assert lib.bsActive() == 0
     assert lib.bsSelected() == 0
-    assert lib.bsRole() == b"NOBOARD"
+    assert lib.bsRole() == b"NOBOT"
     assert lib.bsDiag() == 0
     assert lib.bsMotorsConnected() == 0
 
@@ -82,3 +82,41 @@ def test_unknown_board_is_refused(tmp_path_factory):
     assert lib.bsSelect(3) == 0
     assert lib.bsSelect(0) == 0
     assert lib.bsActive() == 0
+
+
+@pytest.mark.parametrize("found,stored", [(1, 2), (2, 1)])
+def test_the_motor_boards_answer_beats_a_stored_board(
+        tmp_path_factory, found, stored):
+    """A micro:bit moved to another chassis carries its old setting along
+    (zozut, 2026-12-11: stored cutebot-pro, sitting on a Nezha)."""
+    lib = _build(tmp_path_factory, f"moved{found}")
+    lib.bsSetFound(found)
+    assert lib.bsSelect(stored) == 1
+    assert lib.bsActive() == found
+    assert lib.bsDetected() == 1
+
+
+def test_the_motor_boards_answer_beats_the_bake(tmp_path_factory):
+    lib = _build(tmp_path_factory, "bakewrong", baked="DIFFDRIVE_BOARD_NEZHA")
+    lib.bsSetFound(2)
+    assert lib.bsRole() == b"CUTEBOTPRO"
+
+
+def test_no_motor_board_means_no_board_whatever_is_stored(tmp_path_factory):
+    lib = _build(tmp_path_factory, "absent", baked="DIFFDRIVE_BOARD_NEZHA")
+    lib.bsSetFound(-1)
+    assert lib.bsSelect(2) == 1
+    assert lib.bsRole() == b"NOBOT"
+    assert lib.bsSelected() == 0
+    assert lib.bsDetected() == 0
+
+
+def test_the_board_is_probed_once_per_boot(tmp_path_factory):
+    lib = _build(tmp_path_factory, "once")
+    lib.bsSetFound(1)
+    assert lib.bsProbes() == 0
+    lib.bsActive()
+    lib.bsSetFound(2)
+    assert lib.bsActive() == 1
+    assert lib.bsSelected() == 1
+    assert lib.bsProbes() == 1

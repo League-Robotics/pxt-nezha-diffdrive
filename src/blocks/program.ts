@@ -288,13 +288,13 @@ namespace diffDrive {
             .str("src", boardSource())
             .str("stored", boardName(stored))
             .str("baked", boardName(bakedBoardKind()))
-            .num("reboot", want != boardKind() ? 1 : 0, 0)
+            .num("reboot", !boardKindDetected() && want != boardKind() ? 1 : 0, 0)
             .send()
         flushReports()
     }
 
-    // A stored board takes effect at the next reset: the motors are
-    // already bound to this boot's board.
+    // A stored board takes effect at the next reset, and only if the motor
+    // board does not identify itself.
     function saveBoard(): void {
         const kind = runArgCount() == 1 ? boardFromText(runArgText(0)) : 0
         if (kind == 0) {
@@ -309,7 +309,7 @@ namespace diffDrive {
     function boardBootLine(): string {
         const kind = boardKind()
         if (kind == 0)
-            return "boot board none: motion refused until _boardset nezha|cutebot-pro and _reboot"
+            return "boot no bot: no motors found, is the robot switched on?"
         return "boot board " + boardName(kind) + " " + boardSource()
     }
 

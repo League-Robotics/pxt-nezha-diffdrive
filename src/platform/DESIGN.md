@@ -11,14 +11,17 @@ The hardware port implementations, plus the compile-time seam
   per boot. Every build carries both boards' drivers, each in its own
   namespace (`diffDrive::nezha`, `diffDrive::cutebot`, declared in
   `board_impl.h`); `board_select.cpp` forwards each `board.h` hook to
-  the active one. The board is the one stored in flash (`#board`,
-  `blocks/boardstore.ts`, set with the `_boardset` run command), else
-  the build's `DIFFDRIVE_BOARD` bake (`tools/make_deploy.py`'s
-  `geometry.firmware_bake.board`, `nezha` when absent), else none: the
-  universal hex constructs no motor driver, reports HELLO role
-  `NOBOARD`, and refuses wire motion with err 8 until a board is stored
-  and the robot reboots. The selection latches on first use (Rig binds
-  to the board's motors by reference). Each board supplies its
+  the active one. The first call that needs the board asks the motor
+  board itself (`board_detect.*`): each answers only its own version
+  query, and that answer outranks every setting, because a setting
+  moves with the micro:bit to the next chassis. The stored board
+  (`#board`, `blocks/boardstore.ts`, `_boardset`), else the build's
+  `DIFFDRIVE_BOARD` bake, is used only when a motor board is present
+  but gives no version. With no motor board at all the robot reports
+  HELLO role `NOBOT` and refuses wire motion with err 8;
+  `Protocol::serviceBoard()` looks again every second and restarts the
+  micro:bit once one is switched on (the selection latches per boot:
+  Rig binds to the board's motors by reference). Each board supplies its
   concrete `DiffDrive::Motor` pair, the `configureMotor()`/`diagValue()`
   wiring and diag hooks, its fault-context emergency-stop frame, and
   the board's `WheelCommandTap`/onboard-mode

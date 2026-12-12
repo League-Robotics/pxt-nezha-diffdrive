@@ -220,8 +220,8 @@ bool CutebotDevice::ensureProbed() {
   // writeV2Frame()/the 1 ms wait, which is specific to v2.ts's
   // i2cCommandSend(). UNVERIFIED whether a real board needs a settle
   // here too; nothing in the source reading says so.
-  static const uint8_t kProbe[7] = {0x99, 0x15, 0x01, 0x00, 0x00, 0x00, 0x88};
-  if (bus_.write(kAddress << 1, kProbe, 7) != 0) return false;
+  uint8_t probe[7] = {0x99, 0x15, 0x01, 0x00, 0x00, 0x00, 0x88};
+  if (bus_.write(kAddress << 1, probe, 7) != 0) return false;
   uint8_t reply = 0;
   if (bus_.read(kAddress << 1, &reply, 1) != 0) return false;
   isV2_ = (reply != 1);
