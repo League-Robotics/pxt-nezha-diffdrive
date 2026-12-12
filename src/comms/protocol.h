@@ -254,6 +254,10 @@ class Protocol {
   // carve-out-free routeLine() serial and radio use), and emits one
   // `DBG:wifi ...` diagnostic line per state change.
   void serviceWifi();
+
+  // Once a second while no motor board has been found: looks again, and
+  // restarts the micro:bit when the chassis has been switched on.
+  void serviceBoard();
   void emitWifiDebug();
 
   // ---- single executor -- motionOwner_ arbitration -------------------
@@ -583,6 +587,8 @@ class Protocol {
   // lineBuf_ above became a member -- shared safely across reentrant
   // calls for the same reason.
   uint32_t lastEmit_ = 0;  // [ms]
+  static constexpr uint32_t kBoardCheckPeriod = 1000;  // [ms]
+  uint32_t lastBoardCheck_ = 0;  // [ms]
 };
 
 // Lazy singleton, mirroring shims.cpp's Rig/ensure() pattern:

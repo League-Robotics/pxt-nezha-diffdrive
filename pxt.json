@@ -39,6 +39,8 @@
         "src/platform/nezha_port.cpp",
         "src/platform/board.h",
         "src/platform/board_impl.h",
+        "src/platform/board_detect.h",
+        "src/platform/board_detect.cpp",
         "src/platform/board_select.cpp",
         "src/platform/board_nezha.cpp",
         "src/platform/cutebot_port.h",

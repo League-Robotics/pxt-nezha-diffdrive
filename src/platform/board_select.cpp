@@ -1,7 +1,8 @@
 // board_select.cpp -- runtime board selection (board.h).
 //
-// Holds this boot's board request, latches it the first time anything
-// asks which board is active, and forwards every board.h hook to the
+// The first time anything asks which board is active, this asks the
+// motor board itself (board_detect.h), latches the answer for the rest
+// of the boot, and forwards every board.h hook to the
 // selected board's namespace (board_impl.h). With no board selected
 // (DIFFDRIVE_BOARD_NONE) the hooks answer from NoBoard below: two inert
 // motors that never touch the bus, so an unconfigured robot cannot push
@@ -12,12 +13,20 @@
 // board files' own emergency-stop frames.
 #include "board_impl.h"
 
+#include "board_detect.h"
+
 namespace diffDrive {
 
 namespace {
 
+// Used only when a motor board is there but does not say which it is.
 int requestedBoard = DIFFDRIVE_BOARD;
+int active = DIFFDRIVE_BOARD_NONE;
 bool latched = false;
+bool detected = false;
+
+// Covers a motor board that boots a little slower than the micro:bit.
+constexpr int kBootAttempts = 8;
 
 bool knownBoard(int kind) {
   return kind == DIFFDRIVE_BOARD_NEZHA || kind == DIFFDRIVE_BOARD_CUTEBOT_PRO;
@@ -62,8 +71,23 @@ bool selectBoard(int kind) {
 }
 
 int activeBoard() {
+  if (latched) return active;
+  // probeMotorBoard() never yields, so no other fiber can get here while
+  // the answer is still being worked out.
   latched = true;
-  return requestedBoard;
+  const int found = probeMotorBoard(kBootAttempts);
+  detected = knownBoard(found);
+  if (detected) {
+    active = found;
+  } else if (found == kMotorBoardUnknown) {
+    active = requestedBoard;
+  }
+  return active;
+}
+
+bool boardDetected() {
+  activeBoard();
+  return detected;
 }
 
 bool boardSelected() { return knownBoard(activeBoard()); }
@@ -77,7 +101,7 @@ const char* boardRoleName() {
     case DIFFDRIVE_BOARD_NEZHA: return "NEZHA2";
     case DIFFDRIVE_BOARD_CUTEBOT_PRO: return "CUTEBOTPRO";
   }
-  return "NOBOARD";
+  return "NOBOT";
 }
 
 // Each hook: the Nezha board, the Cutebot Pro, or NoBoard's answer.
@@ -151,11 +175,11 @@ int boardLineGrey(int channel) {
 
 #ifndef DIFFDRIVE_HOST_BUILD
 
-// The fault handlers' stop (nezha_port.cpp). Reads only the request
-// integer -- no latch, no object -- and sends nothing when no board is
+// The fault handlers' stop (nezha_port.cpp). Reads only the latched
+// integer -- no probe, no object -- and sends nothing when no board is
 // selected: with no driver constructed, no motor was ever started.
 extern "C" void diffdrive_emergency_motor_stop() {
-  switch (diffDrive::requestedBoard) {
+  switch (diffDrive::active) {
     case DIFFDRIVE_BOARD_NEZHA: diffDrive::nezha::emergencyMotorStop(); break;
     case DIFFDRIVE_BOARD_CUTEBOT_PRO:
       diffDrive::cutebot::emergencyMotorStop();

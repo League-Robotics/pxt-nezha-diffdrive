@@ -1,6 +1,6 @@
 namespace diffDrive {
-    // The robot's board, kept in flash so one firmware image runs every
-    // chassis (platform/board.h). A `settings` system key, like the
+    // The robot's board, for a motor board that does not say which it is;
+    // one that does always wins (platform/board.h). A `settings` system key, like the
     // radio address and the calibration.
     const boardKey = "#board"
 
@@ -39,16 +39,18 @@ namespace diffDrive {
         settings.remove(boardKey)
     }
 
-    /** Where this boot's board came from: "stored", "baked", or "none". */
+    /** Where this boot's board came from: "detected", "stored", "baked", or "none". */
     //% blockHidden=true
     export function boardSource(): string {
+        if (boardKindDetected()) return "detected"
         if (storedBoard() != 0 && storedBoard() == boardKind()) return "stored"
         if (bakedBoardKind() != 0 && bakedBoardKind() == boardKind()) return "baked"
         return "none"
     }
 
     // Runs as the extension loads, before any user code can reach the
-    // motors: the stored board wins over the build's baked one.
+    // motors: the stored board wins over the build's baked one, and the
+    // motor board's own answer over both.
     const bootStoredBoard = storedBoard()
     if (bootStoredBoard != 0) requestBoard(bootStoredBoard)
 }

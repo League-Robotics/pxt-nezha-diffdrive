@@ -52,6 +52,10 @@ class I2CBus {
   // `address` is the 8-BIT (already left-shifted) address, matching
   // what `uBit.i2c` takes and what every call site here passes
   // (`kAddress << 1`) -- not the 7-bit device address.
+  //
+  // `data` must point into RAM: the nRF52 sends by DMA, which cannot read
+  // flash, so a `static const` frame goes out as garbage with no error
+  // (MEASURED zetuv and zozut 2026-12-11). Build frames on the stack.
   virtual int write(uint16_t address, const uint8_t* data, int len) = 0;
   virtual int read(uint16_t address, uint8_t* data, int len) = 0;
 };
@@ -73,5 +77,12 @@ class I2CBus {
 // Defined once per build flavour: `platform/microbit_i2c_bus.cpp` on
 // the target, the host harness's own sim bus on the host.
 I2CBus& defaultI2CBus();
+
+// False while something holds either line of the robot's bus low, as a
+// switched-off Nezha does (MEASURED zozut 2026-12-11). Any transaction
+// started then blocks the whole micro:bit for ~11 s
+// (NRF52I2C::waitForStop()), so ask before one that runs with the chassis
+// possibly off. Same file as defaultI2CBus().
+bool defaultI2CBusFree();
 
 }  // namespace diffDrive

@@ -65,6 +65,10 @@ int protocolRadioRxAcceptedCount() { return 0; }
 int protocolRadioRxOverrunDropCount() { return 0; }
 int protocolRadioRxOversizeDropCount() { return 0; }
 
+// board_detect.h: the simulated brick answers no version query, so the
+// rig runs on its baked Nezha board.
+int probeMotorBoard(int) { return 0; }
+
 }  // namespace diffDrive
 
 namespace {

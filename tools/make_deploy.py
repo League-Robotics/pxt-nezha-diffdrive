@@ -296,6 +296,7 @@ EXPECTED_CPP_FILES = [
     'src/motion/motion_engine.cpp',
     # Both boards' drivers are compiled into every build; board_select.cpp
     # picks one at boot (platform/board.h).
+    'src/platform/board_detect.cpp',
     'src/platform/board_select.cpp',
     'src/platform/board_nezha.cpp',
     'src/platform/board_cutebot.cpp',

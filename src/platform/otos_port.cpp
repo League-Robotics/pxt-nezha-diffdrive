@@ -2,6 +2,7 @@
 // Hardware::RealOtos onto uBit.i2c, minus the lever-arm transform.
 #include "otos_port.h"
 
+#include "i2c_bus.h"
 #include "vfp_guard.h"
 
 #include <cmath>
@@ -74,7 +75,9 @@ void OtosPort::writePoseMm(uint8_t startReg, float xF, float yF, float hF) {
 
 bool OtosPort::begin() {
   uint8_t id = 0;
-  bool ok = readReg8(kRegProductId, &id);
+  // Chassis off: probing would freeze the boot for ~11 s. Switching it on
+  // restarts the micro:bit (Protocol::serviceBoard()), which probes again.
+  bool ok = defaultI2CBusFree() && readReg8(kRegProductId, &id);
   lastProbeId_ = id;
   initialized_ = ok && (id == kExpectedProductId);
   connected_ = initialized_;
