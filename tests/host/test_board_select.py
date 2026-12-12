@@ -82,3 +82,11 @@ def test_unknown_board_is_refused(tmp_path_factory):
     assert lib.bsSelect(3) == 0
     assert lib.bsSelect(0) == 0
     assert lib.bsActive() == 0
+
+
+@pytest.mark.parametrize("kind,has_wifi", [(0, 1), (1, 1), (2, 0)])
+def test_only_the_cutebot_has_no_wifi_connector(tmp_path_factory, kind, has_wifi):
+    lib = _build(tmp_path_factory, f"wifi{kind}")
+    if kind:
+        assert lib.bsSelect(kind) == 1
+    assert lib.bsHasWifi() == has_wifi

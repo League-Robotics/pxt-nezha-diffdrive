@@ -53,6 +53,12 @@ int activeBoard();
 // with ERR_NOT_CONFIGURED while this is false.
 bool boardSelected();
 
+// False when the active board has nowhere to plug the WiFi module in
+// (Cutebot Pro): Protocol then never brings the link up, whatever the
+// program asked for. True with no board selected, so a Nezha whose board
+// has not been stored yet keeps its WiFi.
+bool boardHasWifi();
+
 // The board the build baked (DIFFDRIVE_BOARD), whatever was selected.
 int bakedBoard();
 

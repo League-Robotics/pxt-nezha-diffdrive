@@ -103,7 +103,9 @@ address, `--browse` lists every robot announcing itself. By hand:
 
 If nothing answers: a cold module takes 6-170 s to join. The board's
 USB prints `DBG:wifi state=<n> ip=... tcp=<mask>/<server> ...` on every
-state change and every 10 s until ready; state 5 is ready. After a
+state change and every 10 s until ready; state 5 is ready. It prints
+nothing on a Cutebot Pro, which has no connector for the module and
+never brings WiFi up, and does not repeat while WiFi is disabled. After a
 reflash the module keeps its association, so the link is usually back
 within seconds.
 
@@ -347,8 +349,9 @@ those are new alongside `credsrc=`/`trunc=` above:
   treat the number as a diagnostic hint, not a certainty).
 
 **Two failure shapes that look alike on a status line but are not.** A
-module that is absent or unpowered answers `DBG:wifi` with nothing at
-all -- no line, not even `reply=` empty. A module that is present but
+module that is absent or unpowered shows `reply=` empty; after three
+restarts the robot prints `DBG:wifi no module answering, still retrying`
+once and goes quiet until something answers. A module that is present but
 failing to join answers `reply=..OK..` and loops, `restarts=` climbing
 every cycle:
 

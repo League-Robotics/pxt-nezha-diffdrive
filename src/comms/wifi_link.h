@@ -163,6 +163,7 @@ class WifiLink {
   static constexpr uint32_t kJoinQueryTimeout = 1500;  // [ms]
   static constexpr int kJoinQueryAttempts = 6;  // ~9 s of CWJAP? polling
   static constexpr uint32_t kBackoffDelay = 5000;     // [ms]
+  static constexpr uint32_t kAbsentAfterRestarts = 3;  // see moduleAbsent()
   static constexpr uint32_t kPeerSilence = 60000;     // [ms] forget a silent host
   static constexpr uint32_t kMdnsPeriod = 60000;      // [ms] re-announce cadence (record TTL is 120 s)
   static constexpr uint32_t kTelemetryMinInterval = 50;  // [ms] the wifi-link note, section 7.1 floor
@@ -226,6 +227,14 @@ class WifiLink {
   uint16_t peerPort() const { return peerPort_; }
   const char* ownIp() const { return ownIp_; }
   uint32_t restartCount() const { return restartCount_; }
+
+  // True when nothing on the UART has ever answered a command and
+  // bring-up has restarted kAbsentAfterRestarts times: most likely no
+  // module is fitted. Bring-up keeps retrying, and the first answer
+  // clears this for good.
+  bool moduleAbsent() const {
+    return !moduleAnswered_ && restartCount_ >= kAbsentAfterRestarts;
+  }
 
   // The module's own `+CWJAP:<code>` from the most recent join attempt
   // (`AT+CWJAP="ssid","pw"`), retained across the kJoin -> kBackoff
@@ -386,6 +395,7 @@ class WifiLink {
   uint8_t step_;
   int joinQueryAttempt_;
   uint32_t restartCount_;
+  bool moduleAnswered_;  // any command ever matched or rejected
   bool stateChanged_;
 
   // See lastJoinError() above: 0 = no code captured this attempt.

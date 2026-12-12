@@ -68,6 +68,8 @@ int activeBoard() {
 
 bool boardSelected() { return knownBoard(activeBoard()); }
 
+bool boardHasWifi() { return activeBoard() != DIFFDRIVE_BOARD_CUTEBOT_PRO; }
+
 int bakedBoard() { return DIFFDRIVE_BOARD; }
 
 const char* boardRoleName() {

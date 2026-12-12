@@ -183,7 +183,8 @@ bool WifiLink::IpdParser::feed(char c) {
 
 WifiLink::WifiLink(WifiUart& uart, NowFn now)  // [ms] clock
     : uart_(uart), now_(now), config_(), state_(kDisabled), step_(0),
-      joinQueryAttempt_(0), restartCount_(0), stateChanged_(false),
+      joinQueryAttempt_(0), restartCount_(0), moduleAnswered_(false),
+      stateChanged_(false),
       lastJoinError_(0),
       awaiting_(false), deadline_(0), awaitMatched_(false),
       awaitRejected_(false), payloadRemaining_(0), payloadLink_(-1),
@@ -316,10 +317,12 @@ WifiLink::Await WifiLink::pollAwait() {
   if (!awaiting_) return kTimedOut;
   if (awaitMatched_) {
     awaiting_ = false;
+    moduleAnswered_ = true;
     return kMatched;
   }
   if (awaitRejected_) {
     awaiting_ = false;
+    moduleAnswered_ = true;
     return kRejected;
   }
   if (static_cast<int32_t>(now() - deadline_) >= 0) {

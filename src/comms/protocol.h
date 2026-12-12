@@ -491,6 +491,7 @@ class Protocol {
   bool wifiEnabled_ = false;
   bool wifiStoreOnly_ = false;
   bool wifiBegun_ = false;
+  bool wifiAbsentReported_ = false;  // the "no module answering" line is out
   uint32_t lastWifiDbg_ = 0;  // [ms]
 
   // Program-owned WiFi credentials (setupWifi()), sized to the 802.11

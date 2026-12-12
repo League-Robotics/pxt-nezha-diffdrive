@@ -57,6 +57,7 @@ STUB_BOARD(cutebot, 222)
 extern "C" {
 int bsSelect(int kind) { return diffDrive::selectBoard(kind) ? 1 : 0; }
 int bsActive() { return diffDrive::activeBoard(); }
+int bsHasWifi() { return diffDrive::boardHasWifi() ? 1 : 0; }
 int bsSelected() { return diffDrive::boardSelected() ? 1 : 0; }
 int bsDiag() { return diffDrive::boardDiagValue(0); }
 int bsMotorsConnected() {

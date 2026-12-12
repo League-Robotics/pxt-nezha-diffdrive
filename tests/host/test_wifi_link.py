@@ -81,7 +81,7 @@ def lib(tmp_path_factory):
                  "wlTelemetryAllowed", "wlMdnsOpen", "wlMdnsCount",
                  "wlClearRxCalls", "wlBaud", "wlNewClientEdge", "wlReplyLink",
                  "wlTcpMask", "wlTcpServerOpen", "wlTxCount",
-                 "wlLastJoinError"):
+                 "wlLastJoinError", "wlModuleAbsent"):
         getattr(lib, name).argtypes = [ctypes.c_void_p]
         getattr(lib, name).restype = ctypes.c_int
     for name in ("wlPeerIp", "wlOwnIp", "wlLastCommand", "wlLastReply"):
@@ -244,6 +244,35 @@ def test_empty_ssid_leaves_the_link_disabled_and_silent(lib):
         assert not l.send("PING")
     finally:
         l.close()
+
+
+def test_a_silent_uart_reads_as_no_module_after_three_restarts(link):
+    for _ in range(200):
+        if link.lib.wlRestarts(link.h) == 3:
+            break
+        assert link.lib.wlModuleAbsent(link.h) == 0
+        link.step(1000)
+    assert link.lib.wlRestarts(link.h) == 3
+    assert link.lib.wlModuleAbsent(link.h) == 1
+
+    # Still retrying, and one answer clears it.
+    for _ in range(20):
+        if link.commands(1000):
+            break
+    link.reply("\r\nERROR\r\n")
+    link.step()
+    link.step()
+    assert link.lib.wlModuleAbsent(link.h) == 0
+
+
+def test_a_module_that_answers_is_never_absent_however_often_it_restarts(link):
+    for _ in range(400):
+        if link.lib.wlRestarts(link.h) >= 5:
+            break
+        if link.commands(1000):
+            link.reply("\r\nERROR\r\n")
+    assert link.lib.wlRestarts(link.h) >= 5
+    assert link.lib.wlModuleAbsent(link.h) == 0
 
 
 def test_begin_opens_the_uart_at_115200(link):

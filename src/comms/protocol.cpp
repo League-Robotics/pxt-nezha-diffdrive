@@ -132,7 +132,8 @@ constexpr const char* kWifiPassword = "";
 constexpr uint16_t kWifiPort = 7654;
 constexpr uint16_t kWifiHostPort = 7655;
 
-// How often the `DBG:wifi` line repeats while the link is NOT ready, on
+// How often the `DBG:wifi` line repeats while the link is coming up
+// (never while it is disabled or no module has answered), on
 // top of the one-per-state-change emission -- a bench operator watching
 // USB during a slow join (6-170 s, measured) should see it still alive.
 constexpr uint32_t kWifiDebugPeriod = 10000;  // [ms]
@@ -519,6 +520,10 @@ void Protocol::emitWifiDebug() {
 }
 
 void Protocol::serviceWifi() {
+  // No connector, no link: UARTE1 stays closed and nothing is printed,
+  // even when the program called setupWifi().
+  if (!boardHasWifi()) return;
+
   const bool firstPoll = !wifiBegun_;
   if (!wifiBegun_) {
     wifiBegun_ = true;
@@ -603,8 +608,16 @@ void Protocol::serviceWifi() {
   }
 
   const uint32_t now = clockNow();  // [ms]
-  if (wifiLink_.pollStateChanged() ||
-      (!wifiLink_.ready() &&
+  const bool stateChanged = wifiLink_.pollStateChanged();
+  if (wifiLink_.moduleAbsent()) {
+    // Say it once, then retry without a line per attempt. The normal
+    // trace resumes if a module ever answers.
+    if (!wifiAbsentReported_) {
+      wifiAbsentReported_ = true;
+      emitLine("DBG:wifi no module answering, still retrying");
+    }
+  } else if (stateChanged ||
+      (!wifiLink_.ready() && wifiLink_.state() != WifiLink::kDisabled &&
        static_cast<int32_t>(now - (lastWifiDbg_ + kWifiDebugPeriod)) >= 0)) {
     lastWifiDbg_ = now;
     emitWifiDebug();

@@ -1374,7 +1374,9 @@ Protocol owns a third `WireHandler` over the shared adapter
 to it, gates its telemetry frames through `WifiLink::telemetryAllowed()`
 (≥ 50 ms floor plus queue room — the reference implementation's
 measured heap-wedge), and emits one `DBG:wifi ...` line per state
-change. Opt-in via `diffDrive.enableWifiLink()`, and inert unless
+change (one "no module answering" line, then silence, while nothing
+answers). `serviceWifi()` does nothing at all when `boardHasWifi()` is
+false (Cutebot Pro: no connector for the module). Opt-in via `diffDrive.enableWifiLink()`, and inert unless
 `tools/make_deploy.py` baked credentials from the gitignored
 `config/wifi_secrets.json` (the checked-in SSID literal is empty, which
 is the link's "disabled" sentinel). The same module also runs a **TCP

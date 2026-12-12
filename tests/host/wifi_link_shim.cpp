@@ -137,6 +137,7 @@ const char* wlPeerIp(void* p) { return static_cast<Handle*>(p)->link.peerIp(); }
 int wlPeerPort(void* p) { return static_cast<Handle*>(p)->link.peerPort(); }
 const char* wlOwnIp(void* p) { return static_cast<Handle*>(p)->link.ownIp(); }
 int wlRestarts(void* p) { return static_cast<int>(static_cast<Handle*>(p)->link.restartCount()); }
+int wlModuleAbsent(void* p) { return static_cast<Handle*>(p)->link.moduleAbsent() ? 1 : 0; }
 int wlDrops(void* p) { return static_cast<int>(static_cast<Handle*>(p)->link.dropCount()); }
 int wlSent(void* p) { return static_cast<int>(static_cast<Handle*>(p)->link.sentCount()); }
 int wlReceived(void* p) { return static_cast<int>(static_cast<Handle*>(p)->link.receivedCount()); }
